@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Настройка оформления виджетов</title>
-  <link rel="stylesheet" href="styles.css?v=full-name-font-size">
+  <link rel="stylesheet" href="styles.css?v=radio-preview-rings">
   <script src="color-dialog.js" defer></script>
-  <script src="app.js?v=full-name-widget" defer></script>
+  <script src="app.js?v=radio-group" defer></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" style="position: absolute">
@@ -92,6 +92,17 @@
               <div class="widget-content">
                 <span id="preview-label" hidden></span>
                 <span class="phone-flag preview-phone-flag" data-country="RU" hidden aria-hidden="true"></span>
+                <span class="preview-list" hidden><span class="list-preview-value"></span></span>
+                <label class="preview-flag" hidden>
+                  <input type="checkbox">
+                  <span class="preview-flag-text"></span>
+                  <svg class="preview-flag-info" width="16" height="16" aria-hidden="true" hidden><use href="#icon-footer-description"></use></svg>
+                </label>
+                <div class="preview-flag-group" role="group" hidden>
+                  <div class="preview-flag-options"></div>
+                  <svg class="preview-flag-info" width="16" height="16" aria-hidden="true" hidden><use href="#icon-footer-description"></use></svg>
+                </div>
+                <span class="preview-boolean boolean-value" hidden></span>
                 <span class="preview-input-wrap"><input id="preview-text" type="text" aria-label="Предпросмотр текстового поля" placeholder="Введите значение" autocomplete="off"></span>
                 <span class="preview-input-wrap preview-full-name" hidden role="group" aria-label="ФИО">
                   <input type="text" aria-label="Фамилия" placeholder="Фамилия" autocomplete="off">
@@ -148,11 +159,11 @@
             <label class="system-option"><input type="radio" name="system-widget-type" value="ip">IP-адрес</label>
             <label class="system-option"><input type="radio" name="system-widget-type" value="fullName">ФИО</label>
             <div class="system-type-divider" aria-hidden="true"></div>
-            <span class="system-option" role="radio" aria-checked="false" aria-disabled="true">Логическое</span>
-            <span class="system-option" role="radio" aria-checked="false" aria-disabled="true">Список</span>
-            <span class="system-option" role="radio" aria-checked="false" aria-disabled="true">Флаг (чекбокс)</span>
-            <span class="system-option" role="radio" aria-checked="false" aria-disabled="true">Группа флагов (группа чекбоксов)</span>
-            <span class="system-option" role="radio" aria-checked="false" aria-disabled="true">Радиогруппа (группа радиокнопок)</span>
+            <label class="system-option"><input type="radio" name="system-widget-type" value="boolean">Логическое</label>
+            <label class="system-option"><input type="radio" name="system-widget-type" value="list">Список</label>
+            <label class="system-option"><input type="radio" name="system-widget-type" value="flag">Флаг (чекбокс)</label>
+            <label class="system-option"><input type="radio" name="system-widget-type" value="flagGroup">Группа флагов (группа чекбоксов)</label>
+            <label class="system-option"><input type="radio" name="system-widget-type" value="radioGroup">Радиогруппа (группа радиокнопок)</label>
           </div>
         </div>
         <div class="system-panel system-appearance" hidden>

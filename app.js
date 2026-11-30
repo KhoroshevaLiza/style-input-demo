@@ -117,17 +117,43 @@ const widgetTypes = {
     title: "ФИО", placeholder: "", previewLabel: "Предпросмотр поля ФИО",
     maximum: { name: "ФИО", nameParts: ["Чекшезеров", "Сергей", "Иванович"], label: "Пользователь" },
   },
+  boolean: {
+    title: "Логическое", placeholder: "", previewLabel: "Предпросмотр логического поля",
+    maximum: { name: "ДокументПодписан", defaultValue: "yes", label: "Документ подписан" },
+  },
+  flag: {
+    title: "Флаг", placeholder: "", previewLabel: "Предпросмотр флага",
+    maximum: { name: "ТребуетсяНовыйАккаунт", defaultValue: "yes", label: "Создать аккаунт", flagText: "Согласен" },
+  },
+  list: {
+    title: "Список", placeholder: "Выберите вариант", previewLabel: "Предпросмотр списка",
+    maximum: { name: "Продукты", label: "Товары", placeholder: "Выберите продукты", listOptions: ["Батон", "Крупа", "Молоко", "Шоколад"], listDefaults: [1, 2], listSorted: true },
+  },
+  flagGroup: {
+    title: "Группа флагов", placeholder: "", previewLabel: "Предпросмотр группы флагов",
+    maximum: { name: "Продукты", label: "Товары", listOptions: ["Батон", "Крупа", "Молоко"], listDefaults: [1] },
+  },
+  radioGroup: {
+    title: "Радиогруппа", placeholder: "", previewLabel: "Предпросмотр радиогруппы",
+    maximum: { name: "Продукты", label: "Товары", listOptions: ["Батон", "Крупа", "Молоко"], listDefaults: [1] },
+  },
   money: {
     title: "Деньги", placeholder: "Введите число", previewLabel: "Предпросмотр денежного поля", inputMode: "decimal",
     maximum: { name: "СуммаКорзины", defaultValue: "1000", placeholder: "Число до 5 знаков", label: "Сумма" },
   },
 };
 
+function isOptionGroup(type) {
+  return type === "flagGroup" || type === "radioGroup";
+}
+
 function createWidget(type) {
   return {
     type,
     name: "",
     defaultValue: "",
+    ...(type === "flag" ? { flagText: "", flagTextSide: "right" } : {}),
+    ...(type === "list" || isOptionGroup(type) ? { listOptions: type === "radioGroup" ? ["Первый", "Второй"] : ["Первый"], listDefaults: [], listSorted: false, listVisibleCount: 6 } : {}),
     ...(type === "fullName" ? { nameParts: ["", "", ""] } : {}),
     ...(type === "phone" ? { phone: { mode: "mobile", flag: "left" } } : {}),
     ...(type === "mask" ? { maskPattern: "" } : {}),
@@ -171,7 +197,11 @@ const footerOptions = [
   ["timeFormat", "Формат"],
   ["phoneFormat", "Формат"],
   ["fullNameTwoRows", "В 2 строки", 20, 15],
+  ["listMultiple", "Множественный выбор"],
+  ["listSearch", "Поиск по вариантам"],
   ["hint", "Подсказка", 20, 15],
+  ["flagText", "Текст флага", 20, 15],
+  ["flagHorizontal", "Горизонтальная ориентация"],
   ["description", "Описание", 20, 20],
 ];
 const textLimitOptions = [
@@ -203,10 +233,15 @@ function widgetFooterOptions() {
     (id !== "multiline" || widget.type === "text") &&
     (id !== "hint" || !hasCompactLabelMenu()) && (id !== "timeFormat" || widget.type === "time") &&
     (id !== "phoneFormat" || widget.type === "phone") &&
-    (id !== "fullNameTwoRows" || widget.type === "fullName"));
+    (id !== "fullNameTwoRows" || widget.type === "fullName") &&
+    (id !== "appearance" || !["boolean", "list", "flag"].includes(widget.type) && !isOptionGroup(widget.type)) &&
+    (id !== "flagText" || widget.type === "flag") &&
+    (id !== "flagHorizontal" || isOptionGroup(widget.type)) &&
+    (!["listMultiple", "listSearch"].includes(id) || widget.type === "list"));
 }
 function widgetLimitOptions() {
-  return widgetTypes[widget.type].dateFormat || widget.type === "mask" || widget.type === "phone" || widget.type === "ip" || widget.type === "fullName" ? dateLimitOptions : numericLimitOptions[widget.type] ?? textLimitOptions;
+  if (widget.type === "list") return [dateLimitOptions[0], ["listVisible", "Выводимые варианты"], dateLimitOptions[1]];
+  return widgetTypes[widget.type].dateFormat || isOptionGroup(widget.type) || ["mask", "phone", "ip", "fullName", "boolean", "flag"].includes(widget.type) ? dateLimitOptions : numericLimitOptions[widget.type] ?? textLimitOptions;
 }
 const appearanceParts = ["field", "size", "label"];
 let separateAppearance = document.querySelector('input[name="appearance-mode"]:checked')?.value === "separate";
@@ -214,6 +249,7 @@ const metadataTextFields = {
   mask: { path: "maskPattern", title: "Маска", label: "Шаблон маски", caption: "маска" },
   defaultValue: { path: "defaultValue", title: "Значение по умолчанию", label: "Значение по умолчанию", caption: "по умолчанию" },
   hint: { path: "placeholder", title: "Подсказка", label: "Подсказка", caption: "подсказка", remove: "Убрать подсказку" },
+  flagText: { path: "flagText", title: "Текст флага", label: "Текст флага", caption: "текст", remove: "Убрать текст флага" },
   label: { path: "label.text", title: "Название", label: "Текст метки", caption: "название" },
 };
 const content = document.querySelector("#settings-content");
@@ -224,6 +260,12 @@ const previewLabel = document.querySelector("#preview-label");
 const previewText = document.querySelector("#preview-text");
 let previewDateInput = null;
 const previewInputWrap = previewText.parentElement;
+const previewBoolean = document.querySelector(".preview-boolean");
+const previewFlag = document.querySelector(".preview-flag");
+const previewFlagGroup = document.querySelector(".preview-flag-group");
+let previewFlagGroupMarkup = "";
+const previewList = document.querySelector(".preview-list");
+let listEdit = null;
 const previewFullName = document.querySelector(".preview-full-name");
 const previewNameParts = [...previewFullName.querySelectorAll("input")];
 const previewPeriodEnd = document.querySelector("#preview-period-end");
@@ -335,12 +377,14 @@ function inlineIcon(id, width, height, className = "inline-icon") {
 }
 
 function footerIcon([id, , width, height]) {
+  if (id === "flagHorizontal") return '<span class="time-format-icon" aria-hidden="true">&#xeb1a;</span>';
+  if (id === "listMultiple" || id === "listSearch") return `<span class="time-format-icon" aria-hidden="true">${id === "listMultiple" ? "&#xe644;" : "&#xe662;"}</span>`;
   if (id === "fullNameTwoRows") return inlineIcon("footer-multiline", width, height);
   if (id === "phoneFormat") return '<span class="time-format-icon" aria-hidden="true">&#xe636;</span>';
   if (id === "timeFormat") return '<span class="time-format-icon" aria-hidden="true">&#xeb5b;</span>';
   if (id === "validation") return '<span class="validation-icon">!</span>';
   if (id === "required") return "∗";
-  return inlineIcon("footer-" + id, width, height);
+  return inlineIcon("footer-" + (id === "flagText" ? "hint" : id), width, height);
 }
 
 function availableFooterOptions() {
@@ -413,14 +457,14 @@ const labelPlacements = [
 ];
 
 function hasCompactLabelMenu() {
-  return widget.type === "period" || widget.type === "ip" || widget.type === "fullName";
+  return isOptionGroup(widget.type) || ["period", "ip", "fullName", "boolean", "flag"].includes(widget.type);
 }
 
 function labelPlacementPicker() {
   const selected = widget.label.placement;
   const compactMenu = hasCompactLabelMenu();
   const placements = compactMenu ? labelPlacements.filter(([placement]) => placement !== "small-above") : labelPlacements;
-  const icon = (placement, height) => compactMenu && placement === "none"
+  const icon = (placement, height) => compactMenu && widget.type !== "flag" && placement === "none"
     ? `<span class="period-none-icon"><img src="assets/period-no-label.svg" width="14" height="14" alt=""></span>` :
     `<img src="assets/label-${placement === "none" ? "placement" : placement}.svg" width="20" height="${height}" alt="">`;
   const options = placements.map(([placement, title, height]) =>
@@ -446,13 +490,27 @@ function labelPlacementPicker() {
   </span>`;
 }
 
+function flagTextPicker() {
+  const icon = side => `<img class="flag-side-icon ${side}" src="assets/label-left.svg" width="20" height="9" alt="">`;
+  return `<span class="label-placement">
+    <button class="metadata-text-icon" type="button" data-text-styles aria-label="Расположение текста флага" aria-expanded="false" aria-controls="flag-text-menu">${icon(widget.flagTextSide)}</button>
+    <span class="text-style-menu flag-text-menu position-menu" id="flag-text-menu" role="group" aria-label="Расположение текста флага" hidden>
+      <span class="text-style-options">${[["left", "Слева"], ["right", "Справа"]].map(([side, title]) => `<button class="add-menu-item label-placement-option" type="button" data-flag-text-side="${side}" aria-pressed="${widget.flagTextSide === side}"><span class="menu-icon">${icon(side)}</span><span>${title}</span></button>`).join("")}</span>
+      <button class="text-style-close" type="button" data-close-text-styles aria-label="Закрыть меню">${inlineIcon("close", 12, 12)}</button>
+    </span>
+  </span>`;
+}
+
 function metadataTextRow(id) {
+  const hasLabelColor = id === "label" && (isOptionGroup(widget.type) || ["boolean", "list", "flag"].includes(widget.type));
   const { path, title, label, caption, remove } = metadataTextFields[id];
   return `<div class="metadata-text-row${id === "defaultValue" ? " default-value-row" : ""}">
-    <span class="metadata-text-control${id === "label" ? " with-icon" : ""}"${id === "label" ? ` style="--label-text-color:${colorFill(widget.label.color, widget.label.colorAlpha ?? 100)}"` : ""}>
+    <span class="metadata-text-control${id === "label" ? " with-icon" : id === "flagText" ? " flag-text-control" : ""}${hasLabelColor ? " with-label-color" : ""}"${id === "label" ? ` style="--label-text-color:${colorFill(widget.label.color, widget.label.colorAlpha ?? 100)}"` : ""}>
       ${textInput(path, label, title)}
       ${caption ? `<span class="metadata-text-caption" aria-hidden="true">${caption}</span>` : ""}
+      ${hasLabelColor ? `<span class="boolean-label-color">${textColorButton("label")}</span>` : ""}
       ${id === "label" ? labelPlacementPicker() : ""}
+      ${id === "flagText" ? flagTextPicker() : ""}
     </span>
     ${remove ? `<button class="border-reset metadata-text-reset" type="button" data-remove-text="${id}" aria-label="${remove}"><img src="assets/border-reset.svg" width="9" height="9" alt=""></button>` : ""}
   </div>`;
@@ -921,6 +979,110 @@ function fullNameDefaults() {
   </div>`;
 }
 
+const booleanValues = { "": "Не выбрано", yes: "Да", no: "Нет" };
+
+function booleanValue(value) {
+  const icon = value === "yes" ? '<span class="boolean-yes" aria-hidden="true">&#xe616;</span>'
+    : value === "no" ? '<span class="boolean-no" aria-hidden="true"></span>' : "";
+  return icon + `<span class="boolean-value-text">${booleanValues[value]}</span>`;
+}
+
+function booleanDefaultPicker() {
+  const isFlag = widget.type === "flag";
+  const values = isFlag ? { "": "Не выбрано", yes: "Выбрано" } : booleanValues;
+  const renderValue = value => isFlag ? `<span class="boolean-value-text">${values[value]}</span>` : booleanValue(value);
+  return `<div class="row date-settings-row"><span class="row-label">По умолчанию</span>
+    <span class="pattern-picker">
+      <button class="link text-style-link boolean-value boolean-trigger" type="button" data-text-styles aria-controls="boolean-default-menu" aria-expanded="false">${renderValue(widget.defaultValue)}</button>
+      <span class="text-style-menu position-menu boolean-default-menu${isFlag ? " flag-default-menu" : ""}" id="boolean-default-menu" role="group" aria-label="Значение по умолчанию" hidden>
+        <span class="text-style-options">${Object.keys(values).map(value => `<button class="text-style-option boolean-value${widget.defaultValue === value ? " selected" : ""}" type="button" data-boolean-default="${value}" aria-pressed="${widget.defaultValue === value}">${renderValue(value)}</button>`).join("")}</span>
+        <button class="text-style-close" type="button" data-close-text-styles aria-label="Закрыть меню">${inlineIcon("close", 12, 12)}</button>
+      </span>
+    </span>
+  </div>`;
+}
+
+function listOptionIndices() {
+  const indices = widget.listOptions.map((_, index) => index);
+  return widget.listSorted ? indices.sort((a, b) => widget.listOptions[a].localeCompare(widget.listOptions[b], "ru")) : indices;
+}
+
+function listOptionsCard() {
+  return `<div class="card list-options-card">
+    <div class="row"><strong>Варианты</strong><button class="step" type="button" data-list-add aria-label="Добавить вариант"><img src="assets/list-add.svg" width="14" height="14" alt=""></button>
+      ${widget.type === "list" && widget.listOptions.length > 1 ? `<button class="list-sort" type="button" data-list-sort aria-label="Сортировать варианты" aria-pressed="${widget.listSorted}"><img src="assets/list-sort.svg" width="15" height="16" alt=""></button>` : ""}</div>
+    ${listOptionIndices().map(listOptionRow).join("")}
+    ${listEdit?.index === widget.listOptions.length ? listOptionRow(listEdit.index) : ""}
+  </div>`;
+}
+
+function allowsMultipleListOptions() {
+  return widget.type === "flagGroup" || ui.added.has("listMultiple");
+}
+
+function listOptionRow(index) {
+  const value = widget.listOptions[index];
+  const editing = listEdit?.index === index;
+  const label = "Вариант " + (index + 1);
+  return `<div class="list-option-line${editing ? " is-editing" : ""}">
+    <button class="list-option-toggle" type="button" role="${allowsMultipleListOptions() ? "checkbox" : "radio"}"
+      data-list-default="${index}" aria-label="Выбирать по умолчанию: ${escapeHtml(value || label)}"
+      aria-checked="${widget.listDefaults.includes(index)}" ${value === undefined ? "disabled" : ""}></button>
+    ${editing ? `<input class="list-option-editor" data-list-draft aria-label="${label}" placeholder="Введите вариант" value="${escapeHtml(listEdit.value)}">
+      <button class="list-edit-save" type="button" data-list-finish="save" aria-label="Сохранить вариант"><img src="assets/save.svg" width="14" height="11" alt=""></button>
+      <button class="list-edit-cancel" type="button" data-list-finish="cancel" aria-label="Отменить редактирование"><img src="assets/close.svg" width="12" height="12" alt=""></button>` :
+      `<button class="list-option-title" type="button" data-list-edit="${index}">${escapeHtml(value || label)}</button>
+      <div class="list-option-actions">
+        <button class="list-option-delete" type="button" data-list-delete="${index}" aria-label="Удалить вариант">&#xe65c;</button>
+        <div class="list-option-menu-anchor">
+          <button class="list-option-grip" type="button" data-list-menu aria-label="Действия с вариантом" aria-expanded="false" aria-controls="list-option-menu-${index}">&#xe9d9;</button>
+          <div class="list-option-menu" id="list-option-menu-${index}" hidden>
+            <button class="text-style-close" type="button" data-list-menu-close aria-label="Закрыть меню"><img src="assets/close.svg" width="12" height="12" alt=""></button>
+            <button type="button" data-list-delete="${index}"><span class="list-option-delete" aria-hidden="true">&#xe65c;</span>Удалить</button>
+            <button type="button" data-list-duplicate="${index}"><span aria-hidden="true">&#xe669;</span>Дублировать</button>
+            ${isOptionGroup(widget.type) && widget.listOptions.length >= 2 ? '<button type="button" disabled><span aria-hidden="true">&#xe9e3;</span>Создать вложенность</button>' : ""}
+          </div>
+        </div>
+      </div>`}
+  </div>`;
+}
+
+function finishListEdit(save) {
+  const { index, value } = listEdit;
+  if (save && value.trim()) widget.listOptions[index] = value.trim();
+  listEdit = null;
+  showSettings(widget.listOptions[index] === undefined ? "[data-list-add]" : `[data-list-edit="${index}"]`);
+  updatePreview();
+}
+
+function updateListPreview(required) {
+  const selected = widget.listDefaults;
+  const text = listOptionIndices().filter(index => selected.includes(index)).map(index => widget.listOptions[index]).filter(Boolean).join(", ");
+  const summary = previewList.querySelector(".list-preview-value");
+  summary.textContent = text || (canShowHint() && ui.added.has("hint") && widget.placeholder) || (widget.label.placement === "none" && widget.label.text) || widgetTypes.list.placeholder;
+  previewList.classList.toggle("list-placeholder", !text);
+  previewList.classList.toggle("list-multiple", ui.added.has("listMultiple"));
+  previewList.classList.toggle("list-required", required);
+}
+
+function updateFlagGroupPreview(required) {
+  const options = previewFlagGroup.querySelector(".preview-flag-options");
+  const radio = widget.type === "radioGroup";
+  const markup = widget.listOptions.map((value, index) => `<label class="preview-flag">
+    <input ${radio ? 'type="radio" name="preview-radio-option"' : 'type="checkbox"'} ${widget.listDefaults.includes(index) ? "checked" : ""}>
+    <span class="preview-flag-text">${escapeHtml(value)}</span>
+  </label>`).join("");
+  if (markup !== previewFlagGroupMarkup) {
+    options.innerHTML = markup;
+    previewFlagGroupMarkup = markup;
+  }
+  previewFlagGroup.classList.toggle("flag-horizontal", ui.added.has("flagHorizontal"));
+  previewFlagGroup.classList.toggle("flag-group-required", required);
+  previewFlagGroup.setAttribute("role", radio ? "radiogroup" : "group");
+  previewFlagGroup.setAttribute("aria-label", widget.label.text || widgetTypes[widget.type].title);
+  previewFlagGroup.querySelector(".preview-flag-info").hidden = !ui.added.has("description");
+}
+
 function mainView() {
   const numericRows = numericLimitRows();
   return `<div class="card metadata">
@@ -930,7 +1092,7 @@ function mainView() {
       <p class="mask-help">d — цифра,<br>L — прописная буква,<br>l — строчная буква,<br>x — буква или цифра.</p>
     </div>` : ""}
     ${widget.phone && ui.added.has("phoneFormat") ? phoneSettings() : ""}
-    ${widget.nameParts ? fullNameDefaults() : widget.dateFormat ? dateSettings() : widget.type === "ip" ? ipDefaultField() : metadataTextRow("defaultValue")}
+    ${widget.listOptions ? "" : ["boolean", "flag"].includes(widget.type) ? booleanDefaultPicker() : widget.nameParts ? fullNameDefaults() : widget.dateFormat ? dateSettings() : widget.type === "ip" ? ipDefaultField() : metadataTextRow("defaultValue")}
     ${ui.added.has("variable") ? `<div class="metadata-text-row">
       <button class="name-row" type="button" data-toggle-name aria-pressed="${Boolean(widget.name)}">
         <span>${widget.name || "Переменная"}</span>
@@ -940,10 +1102,16 @@ function mainView() {
       <button class="border-reset metadata-text-reset" type="button" data-remove-variable aria-label="Убрать переменную"><img src="assets/border-reset.svg" width="9" height="9" alt=""></button>
     </div>` : ""}
     ${canShowHint() && ui.added.has("hint") ? metadataTextRow("hint") : ""}
+    ${ui.added.has("flagText") ? metadataTextRow("flagText") : ""}
   </div>
-  ${(numericRows || ["required", "multiline", "length", "pattern", "fullNameTwoRows"].some(id => ui.added.has(id))) ? `<div class="card added-options">
+  ${widget.listOptions ? listOptionsCard() : ""}
+  ${(numericRows || ["listMultiple", "listSearch", "listVisible", "required", "multiline", "length", "pattern", "fullNameTwoRows", "flagHorizontal"].some(id => ui.added.has(id))) ? `<div class="card added-options">
     ${ui.added.has("required") ? `<div class="row">Заполнять обязательно${propertyReset("required", "Заполнять обязательно")}</div>` : ""}
     ${ui.added.has("fullNameTwoRows") ? `<div class="row">Выводить в 2 строки${propertyReset("fullNameTwoRows", "В 2 строки")}</div>` : ""}
+    ${ui.added.has("listMultiple") ? `<div class="row">Множественный выбор${propertyReset("listMultiple", "Множественный выбор")}</div>` : ""}
+    ${ui.added.has("flagHorizontal") ? `<div class="row">Горизонтальная ориентация${propertyReset("flagHorizontal", "Горизонтальная ориентация")}</div>` : ""}
+    ${ui.added.has("listSearch") ? `<div class="row">Поиск по вариантам${propertyReset("listSearch", "Поиск по вариантам")}</div>` : ""}
+    ${ui.added.has("listVisible") ? `<div class="row">Выводимые сразу варианты${numberInput("listVisibleCount", "Выводимые сразу варианты", 1, 99)}${propertyReset("listVisible", "Выводимые варианты")}</div><p class="mask-help">Остальные будут доступны по клику на кнопку разворота</p>` : ""}
     ${numericRows}
     ${ui.added.has("multiline") ? `<div class="row">Многострочное <span>от</span><span class="example-number">1</span><span>до</span><span class="example-number example-hint">auto</span><span>строк</span>${propertyReset("multiline", "Многострочное")}</div>` : ""}
     ${ui.added.has("length") ? `<div class="row">Количество символов <span>до</span><span class="example-number">${widget.limitLength}</span>${propertyReset("length", "Количество символов")}</div>` : ""}
@@ -1165,7 +1333,8 @@ function spacingSides({ x, y, sides: values, expanded }) {
 function heightExtras() {
   const [top, , bottom] = spacingSides(widget.size.inner);
   const nameRow = ui.added.has("fullNameTwoRows") ? defaultSize.height : 0;
-  return top + bottom + labelRowHeight() + nameRow;
+  const groupRows = isOptionGroup(widget.type) && !ui.added.has("flagHorizontal") ? Math.max(0, widget.listOptions.length - 1) : 0;
+  return top + bottom + labelRowHeight() + nameRow + groupRows * defaultSize.height;
 }
 
 function dimensionHints() {
@@ -1338,7 +1507,30 @@ function updatePreview() {
   previewPeriodEndWrap.hidden = !isPeriod;
   previewPeriodDash.hidden = !isPeriod;
   previewFullName.hidden = !widget.nameParts;
-  previewInputWrap.hidden = Boolean(widget.nameParts);
+  const isBoolean = widget.type === "boolean";
+  const isFlag = widget.type === "flag";
+  const isFlagGroup = isOptionGroup(widget.type);
+  const isList = widget.type === "list";
+  previewInputWrap.hidden = Boolean(widget.nameParts) || isBoolean || isList || isFlag || isFlagGroup;
+  previewList.hidden = !isList;
+  previewBoolean.hidden = !isBoolean;
+  previewFlag.hidden = !isFlag;
+  previewFlagGroup.hidden = !isFlagGroup;
+  if (isFlagGroup) updateFlagGroupPreview(required);
+  if (isFlag) {
+    const checkbox = previewFlag.querySelector("input");
+    const flagText = ui.added.has("flagText") ? widget.flagText : "";
+    checkbox.defaultChecked = widget.defaultValue === "yes";
+    checkbox.required = required;
+    checkbox.setAttribute("aria-label", flagText || label.text || "Флаг");
+    previewFlag.querySelector(".preview-flag-text").textContent = flagText;
+    previewFlag.querySelector(".preview-flag-info").hidden = !ui.added.has("description");
+    previewFlag.dataset.textSide = widget.flagTextSide;
+  }
+  if (isBoolean) {
+    previewBoolean.innerHTML = booleanValue(widget.defaultValue);
+    previewBoolean.classList.toggle("boolean-required", required);
+  }
   previewFullName.classList.toggle("full-name-two-rows", ui.added.has("fullNameTwoRows"));
   const wraps = widget.nameParts ? [previewFullName] : isPeriod ? [previewInputWrap, previewPeriodEndWrap] : [previewInputWrap];
   for (const wrap of wraps) applyPreviewGeometry(wrap, style);
@@ -1405,6 +1597,7 @@ function updatePreview() {
       applyTypography(input, style);
     }
   }
+  if (isList) updateListPreview(required);
   applyTypography(previewLabel, label);
   if (floatingLabel) previewLabel.style.fontSize = "12px";
   if (ui.view === "size") {
@@ -1441,6 +1634,10 @@ function syncShadowControls(source) {
 
 function updateModel(event) {
   const input = event.target;
+  if ("listDraft" in input.dataset && listEdit) {
+    listEdit.value = input.value;
+    return;
+  }
   if (input.dataset.shadowParam && shadowDraft) {
     const key = input.dataset.shadowParam;
     if (Number.isFinite(input.valueAsNumber)) {
@@ -1523,6 +1720,7 @@ function loadSystemView(view, type = widget.type) {
   colorDialog.close();
   shadowDraft = null;
   widget = createWidget(type);
+  listEdit = null;
   defaultWidget = JSON.stringify(widget);
   Object.assign(ui, { view: "main", state: "rest", menu: "" });
   ui.added.clear();
@@ -1530,15 +1728,17 @@ function loadSystemView(view, type = widget.type) {
     for (const [id] of [...widgetFooterOptions(), ...widgetLimitOptions()]) {
       if (id !== "limits") ui.added.add(id);
     }
-    if (separateAppearance) {
+    if (separateAppearance && ui.added.has("appearance")) {
       ui.added.delete("appearance");
       for (const part of appearanceParts) ui.added.add(`appearance-${part}`);
     }
     const { label, ...values } = widgetTypes[type].maximum;
-    Object.assign(widget, values, values.nameParts ? { nameParts: [...values.nameParts] } : {});
+    Object.assign(widget, structuredClone(values));
     Object.assign(widget.label, { text: label, placement: "left" });
   }
   previewDateInput = null;
+  previewFlagGroupMarkup = "";
+  previewFlag.querySelector("input").checked = widget.defaultValue === "yes";
   setPreviewValue(widget.defaultValue);
   previewNameParts.forEach((input, index) => { input.value = widget.nameParts?.[index] ?? ""; });
   for (const input of systemViewInputs) input.checked = input.value === view;
@@ -1604,6 +1804,12 @@ for (const input of [previewText, previewPeriodEnd]) {
 stage.addEventListener("beforeinput", event => {
   if (event.target.id === "date-default" || event.target.id === "date-default-end" ||
       (widget.type === "phone" && event.target.dataset.model === "defaultValue")) deleteThroughDateSeparator(event);
+});
+stage.addEventListener("keydown", event => {
+  if (!("listDraft" in event.target.dataset) || !["Enter", "Escape"].includes(event.key)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  finishListEdit(event.key === "Enter");
 });
 stage.addEventListener("input", updateModel);
 stage.addEventListener("change", updateModel);
@@ -1685,10 +1891,49 @@ stage.addEventListener("click", event => {
     ui.added.add(`appearance-${part}`);
     ui.menu = "";
     showSettings(`[data-remove-appearance-part="${part}"]`);
+  } else if ("listDefault" in button.dataset) {
+    const index = Number(button.dataset.listDefault);
+    const selected = widget.listDefaults.filter(item => item !== index);
+    if (selected.length !== widget.listDefaults.length) widget.listDefaults = selected;
+    else widget.listDefaults = allowsMultipleListOptions() ? [...selected, index] : [index];
+    for (const option of content.querySelectorAll("[data-list-default]")) {
+      option.setAttribute("aria-checked", String(widget.listDefaults.includes(Number(option.dataset.listDefault))));
+    }
+  } else if ("listAdd" in button.dataset || "listEdit" in button.dataset) {
+    const index = Number(button.dataset.listEdit ?? widget.listOptions.length);
+    listEdit = { index, value: widget.listOptions[index] ?? "" };
+    showSettings("[data-list-draft]");
+  } else if ("listFinish" in button.dataset) {
+    finishListEdit(button.dataset.listFinish === "save");
+    return;
+  } else if ("listMenu" in button.dataset || "listMenuClose" in button.dataset) {
+    const trigger = button.closest(".list-option-menu-anchor").querySelector("[data-list-menu]");
+    const open = trigger.getAttribute("aria-expanded") === "false";
+    setTextStyleMenu(trigger, open);
+    (open ? trigger.nextElementSibling.querySelector("[data-list-menu-close]") : trigger).focus();
+    return;
+  } else if ("listDuplicate" in button.dataset) {
+    const index = Number(button.dataset.listDuplicate);
+    widget.listOptions.push(widget.listOptions[index]);
+    showSettings(`[data-list-edit="${widget.listOptions.length - 1}"]`);
+  } else if ("listDelete" in button.dataset) {
+    const index = Number(button.dataset.listDelete);
+    widget.listOptions.splice(index, 1);
+    const remainingIndices = selected => selected.filter(item => item !== index).map(item => item > index ? item - 1 : item);
+    widget.listDefaults = remainingIndices(widget.listDefaults);
+    listEdit = null;
+    showSettings("[data-list-add]");
+  } else if ("listSort" in button.dataset) {
+    widget.listSorted = !widget.listSorted;
+    showSettings("[data-list-sort]");
   } else if (button.dataset.removeProperty) {
     clearMaximumSelection();
     const id = button.dataset.removeProperty;
     ui.added.delete(id);
+    if (id === "listMultiple") {
+      widget.listDefaults = widget.listDefaults.slice(0, 1);
+    }
+    if (id === "listVisible") widget.listVisibleCount = 6;
     if (id === "timeFormat") setDateFormat(widgetTypes.time.dateFormat);
     if (id === "phoneFormat") widget.phone = createWidget("phone").phone;
     showSettings(widgetLimitOptions().some(([key]) => key === id) ? `.commands [data-add="${id}"], .limits-command` : `.commands [data-add="${id}"]`);
@@ -1697,6 +1942,7 @@ stage.addEventListener("click", event => {
     const id = button.dataset.removeText;
     ui.added.delete(id);
     setModel(metadataTextFields[id].path, "");
+    if (id === "flagText") widget.flagTextSide = "right";
     showSettings(`.commands [data-add="${id}"]`);
   } else if (button.dataset.labelPlacement) {
     widget.label.placement = button.dataset.labelPlacement;
@@ -1705,6 +1951,13 @@ stage.addEventListener("click", event => {
     const { phoneSetting, phoneOption } = button.dataset;
     widget.phone[phoneSetting] = phoneOption;
     showSettings(`[aria-controls="phone-${phoneSetting}-menu"]`);
+  } else if (button.dataset.flagTextSide) {
+    widget.flagTextSide = button.dataset.flagTextSide;
+    showSettings('[aria-controls="flag-text-menu"]');
+  } else if ("booleanDefault" in button.dataset) {
+    widget.defaultValue = button.dataset.booleanDefault;
+    if (widget.type === "flag") previewFlag.querySelector("input").checked = widget.defaultValue === "yes";
+    showSettings(".boolean-trigger");
   } else if (button.dataset.dateFormat) {
     setDateFormat(button.dataset.dateFormat);
     showSettings(".date-format-trigger");
@@ -1724,7 +1977,7 @@ stage.addEventListener("click", event => {
     widget.size.dimensionModes[dimension] = mode;
     showSettings(`[aria-controls="${menu.id}"]`);
   } else if ("toggleName" in button.dataset) {
-    widget.name = widget.name ? "" : "Организация.Название";
+    widget.name = widget.name ? "" : widgetTypes[widget.type].maximum.name;
     showSettings("[data-toggle-name]");
   } else if ("removeVariable" in button.dataset) {
     clearMaximumSelection();
@@ -1945,7 +2198,7 @@ function closeFooterMenu(restoreFocus) {
 }
 
 document.addEventListener("pointerdown", event => {
-  const editorTrigger = content.querySelector(':is(.font-picker-trigger,.alignment-trigger,.metadata-text-icon,.date-format-trigger,.phone-menu-trigger,.footer-popup-anchor > button)[aria-expanded="true"]');
+  const editorTrigger = content.querySelector(':is(.font-picker-trigger,.alignment-trigger,.metadata-text-icon,.date-format-trigger,.phone-menu-trigger,.boolean-trigger,.list-option-grip,.footer-popup-anchor > button)[aria-expanded="true"]');
   if (editorTrigger && !editorTrigger.parentElement.contains(event.target)) setTextStyleMenu(editorTrigger, false);
   if (!ui.menu || event.target.closest(".add-menu-anchor")) return;
   ui.menu = "";
@@ -1963,7 +2216,7 @@ document.addEventListener("keydown", event => {
     return;
   }
   if (event.key === "Escape") {
-    const editorTrigger = content.querySelector(':is(.font-picker-trigger,.alignment-trigger,.metadata-text-icon,.date-format-trigger,.phone-menu-trigger,.footer-popup-anchor > button)[aria-expanded="true"]');
+    const editorTrigger = content.querySelector(':is(.font-picker-trigger,.alignment-trigger,.metadata-text-icon,.date-format-trigger,.phone-menu-trigger,.boolean-trigger,.list-option-grip,.footer-popup-anchor > button)[aria-expanded="true"]');
     if (editorTrigger) {
       setTextStyleMenu(editorTrigger, false);
       editorTrigger.focus();
