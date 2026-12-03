@@ -322,6 +322,7 @@ select { cursor: pointer; }
 }
 .arrow { margin-left: auto; flex: 0 0 24px; background: rgb(51 51 51 / 5%); }
 .size-steps { display: flex; gap: 4px; }
+.size-steps .size-overrides { margin-left: -5px; }
 .size-steps .step { background: rgb(51 51 51 / 5%); }
 .arrow:hover, .size-steps .step:hover { background-color: rgb(51 51 51 / 5%); box-shadow: inset 0 0 0 1px #d0d0d0; }
 .size-steps img { display: block; transform: translateX(.5px); }
@@ -334,6 +335,8 @@ button:hover { background-color: #e9ebef; }
 .window-content:has(:is(.text-style-link, .style-picker)[aria-expanded="true"]) .font-overrides { visibility: hidden; }
 .field-style-with-overrides { display: inline-flex; }
 .field-overrides { top: -1px; margin-left: -10px; }
+.checkbox-style-with-overrides .field-overrides { top: -4px; margin-left: 0; }
+.checkbox-style-with-overrides:has(.checkbox-preset-trigger[aria-expanded="true"]) .field-overrides { visibility: hidden; }
 .field-overrides .font-overrides-panel { width: max-content; min-width: 210px; max-width: 330px; color: #000; }
 .font-overrides-trigger {
   position: relative; width: 10px; height: 10px; padding: 0; background: #e6a119;

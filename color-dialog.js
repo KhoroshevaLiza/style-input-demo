@@ -15,8 +15,8 @@ const colorDialog = (() => {
   }
 
   function openFrame() {
-    const { session, trigger, title, value, palette } = current;
-    send("open", session, { anchor: trigger.getBoundingClientRect().toJSON(), title, value, palette });
+    const { session, trigger, title, value, palette, allowNone, previewNone } = current;
+    send("open", session, { anchor: trigger.getBoundingClientRect().toJSON(), title, value, palette, allowNone, previewNone });
     frame.focus({ preventScroll: true });
   }
 
@@ -38,20 +38,21 @@ const colorDialog = (() => {
     if (!current || current.session !== message.session) return;
     if (message.type === "close") dismiss();
     if (message.type === "confirm") {
-      const { onConfirm } = current;
+      const { onConfirm, allowNone } = current;
       dismiss();
       const value = message.value;
-      if (/^#[a-f0-9]{6}$/i.test(value?.color) && Number.isInteger(value.alpha) && value.alpha >= 0 && value.alpha <= 100) {
+      const validColor = /^#[a-f0-9]{6}$/i.test(value?.color) || (allowNone && value?.color === null);
+      if (validColor && Number.isInteger(value.alpha) && value.alpha >= 0 && value.alpha <= 100) {
         onConfirm(value);
       }
     }
   });
-  frame.src = "color-window.html";
+  frame.src = "color-window.html?v=palette-footer-hover";
   document.body.append(frame);
 
   return {
-    open(trigger, { title, value, palette, onConfirm }) {
-      current = { session: ++nextSession, trigger, title, value, palette, onConfirm };
+    open(trigger, { title, value, palette, allowNone = false, previewNone = allowNone, onConfirm }) {
+      current = { session: ++nextSession, trigger, title, value, palette, allowNone, previewNone, onConfirm };
       frame.hidden = false;
       if (ready) openFrame();
     },

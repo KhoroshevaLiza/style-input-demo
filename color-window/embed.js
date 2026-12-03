@@ -30,7 +30,8 @@ window.addEventListener("message", event => {
   });
   resizeColorWindow();
   openColorDialog({
-    value: message.value.color ? message.value : { color: "#000000", alpha: 100 },
+    value: message.value.color ? message.value : { color: message.previewNone ? null : "#000000", alpha: 100 },
+    allowNone: message.allowNone,
     anchor,
     title: message.title,
     palette: message.palette || colors,

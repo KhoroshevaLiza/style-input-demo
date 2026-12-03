@@ -597,17 +597,17 @@ function fontOverrides(style, key) {
   return changes;
 }
 
-function overrideNotice(changes, id, field = false) {
+function overrideNotice(changes, id, kind = "font") {
   if (!changes.length) return "";
-  return `<span class="font-overrides${field ? " field-overrides" : ""}">
-    <button class="font-overrides-trigger" type="button" aria-label="Параметры стиля переопределены" aria-describedby="${id}-changes"></button>
+  return `<span class="font-overrides${kind !== "font" ? ` ${kind}-overrides` : ""}">
+    <button class="font-overrides-trigger" type="button" aria-label="${kind === "size" ? "Размер изменён" : "Параметры стиля переопределены"}" aria-describedby="${id}-changes"></button>
     <span class="font-overrides-panel">
       <button class="add-menu-close font-overrides-close" type="button" data-close-font-overrides aria-label="Закрыть подсказку"><img src="assets/close.svg" width="12" height="12" alt=""></button>
       <span class="font-overrides-heading">Изменены:</span>
       <span class="font-override-list" id="${id}-changes">${changes.map(change => `<span>${change}</span>`).join("")}</span>
       <span class="font-overrides-actions">
-        ${field ? "" : '<span><i aria-hidden="true">&#xe62c;</i>Обновить текущий стиль</span><span><i aria-hidden="true">&#xe628;</i>Сохранить как новый</span>'}
-        <button type="button" ${field ? "data-reset-field-overrides" : "data-reset-font-overrides"}><i aria-hidden="true">&#xe629;</i>Сбросить изменения</button>
+        ${kind !== "font" ? "" : '<span><i aria-hidden="true">&#xe62c;</i>Обновить текущий стиль</span><span><i aria-hidden="true">&#xe628;</i>Сохранить как новый</span>'}
+        <button type="button" data-reset-${kind}-overrides><i aria-hidden="true">&#xe629;</i>Сбросить изменения</button>
       </span>
     </span>
   </span>`;
@@ -692,19 +692,55 @@ function fieldPresetPicker() {
       `).join("")}
       <button class="text-style-close" type="button" data-close-text-styles aria-label="Закрыть меню стиля"><img src="assets/close.svg" width="12" height="12" alt=""></button>
     </span>
-  </span>${overrideNotice(changes, "field-preset", true)}</span>`;
+  </span>${overrideNotice(changes, "field-preset", "field")}</span>`;
+}
+
+function checkboxPresetDefaults(state, accented) {
+  const active = state === "active";
+  return {
+    borderColor: accented && active ? null : defaultBorderColor(state === "hover" ? "hover" : "rest"),
+    borderAlpha: 100,
+    background: accented ? (active ? "#F6733C" : "#FFFFFF") : null,
+    backgroundAlpha: 100,
+    ...(active ? { marker: { color: accented ? "#FFFFFF" : "#cc3d00" } } : {}),
+  };
+}
+
+function resetCheckboxPresetOverrides() {
+  for (const [state, style] of Object.entries(widget.styles)) {
+    Object.assign(style, checkboxPresetDefaults(state, widget.accented));
+  }
+}
+
+function checkboxOverrides() {
+  const changes = [];
+  for (const [state, title] of states) {
+    const style = widget.styles[state];
+    const defaults = checkboxPresetDefaults(state, widget.accented);
+    for (const [label, color, alpha, defaultColor] of [
+      ["Границы", style.borderColor, style.borderAlpha, defaults.borderColor],
+      ["Фон", style.background, style.backgroundAlpha, defaults.background],
+      ["Маркер", style.marker?.color, style.marker?.colorAlpha, defaults.marker?.color],
+    ]) {
+      if (color?.toUpperCase() === defaultColor?.toUpperCase() && (!color || (alpha ?? 100) === 100)) continue;
+      const value = color ? color.toUpperCase() + ((alpha ?? 100) === 100 ? "" : `, ${alpha / 100}`) : "пусто";
+      changes.push(`${state === "rest" ? "" : title + ": "}${label} - ${value}`);
+    }
+  }
+  return changes;
 }
 
 function checkboxPresetPicker() {
+  const changes = checkboxOverrides();
   const option = accented => `<span class="checkbox-preset-icon${accented ? " accented" : ""}" aria-hidden="true"></span>${accented ? "Акцентный" : "Неакцентный"}`;
-  return `<span class="pattern-picker checkbox-preset-picker">
+  return `<span class="field-style-with-overrides checkbox-style-with-overrides"><span class="pattern-picker checkbox-preset-picker">
     <button class="checkbox-preset-trigger" type="button" data-text-styles aria-expanded="false" aria-controls="checkbox-preset-menu">${option(widget.accented)}</button>
     <span class="text-style-menu checkbox-preset-menu" id="checkbox-preset-menu" role="group" aria-label="Стиль флага" hidden>
       <span class="text-style-options">${[false, true].map(accented =>
         `<button class="text-style-option${accented === widget.accented ? " selected" : ""}" type="button" data-accented="${accented}" aria-pressed="${accented === widget.accented}">${option(accented)}</button>`).join("")}</span>
       <button class="text-style-close" type="button" data-close-text-styles aria-label="Закрыть меню стиля"><img src="assets/close.svg" width="12" height="12" alt=""></button>
     </span>
-  </span>`;
+  </span>${overrideNotice(changes, "checkbox-preset", "field")}</span>`;
 }
 
 const sizeStepButtons = `
@@ -739,7 +775,7 @@ function appearanceCard() {
     </div>`}
     ${hasAppearancePart("field") ? (fontOnly ? "" : row("Стиль", (checkboxStyle ? checkboxPresetPicker() : fieldPresetPicker()) + remove("field") + arrow("field"))) +
       row("Шрифт", textStylePicker("font", "styles.rest") + textColorButton("styles.rest") + (fontOnly ? remove("field") + arrow("field") : "")) : ""}
-    ${hasAppearancePart("size") ? row("Размер", `<div class="size-steps">${sizeStepButtons}</div>` + remove("size") + arrow("size")) : ""}
+    ${hasAppearancePart("size") ? row("Размер", `<div class="size-steps">${sizeStepButtons}${overrideNotice(sizeOverrides(), "size", "size")}</div>` + remove("size") + arrow("size")) : ""}
     ${hasAppearancePart("label") ? row("Метка", textStylePicker("label", "label") + textColorButton("label") + remove("label") + arrow("label")) : ""}
   </div>`;
 }
@@ -966,7 +1002,7 @@ function phonePicker(key, value, title, options) {
 
 function phoneSettings() {
   const { mode, flag } = widget.phone;
-  const modes = [["mobile", "Мобильный"], ["free", "Произвольный"]];
+  const modes = [["free", "Произвольный"], ["mobile", "Мобильный"]];
   const positions = [["hidden", "Скрыт"], ["left", "Слева"], ["right", "Справа"]];
   return `<div class="row phone-settings-row"><span class="row-label phone-main-label">Телефон</span>
     ${phonePicker("mode", modes.find(([id]) => id === mode)[1], "Тип номера", modes)}
@@ -980,8 +1016,8 @@ function phoneSettings() {
           <button class="add-menu-close phone-country-close" type="button" data-close-text-styles aria-label="Закрыть меню"></button>
         </span>
       </span>
-      <span class="row-label">флаг</span>
-      ${phonePicker("flag", positions.find(([id]) => id === flag)[1].toLowerCase(), "Положение флага", positions)}
+      ${mode === "mobile" ? `<span class="row-label">флаг</span>
+      ${phonePicker("flag", positions.find(([id]) => id === flag)[1].toLowerCase(), "Положение флага", positions)}` : ""}
     </div>`;
 }
 
@@ -1370,6 +1406,38 @@ function dimensionModePicker(dimension, label) {
 
 function spacingSides({ x, y, sides: values, expanded }) {
   return expanded ? values : [y, x, y, x];
+}
+
+function defaultSizeInset() {
+  const x = widget.preset === "filled" ? 4 : isOptionGroup(widget.type) ? 12 : 0;
+  return { x, y: 0, expanded: false, sides: [0, x, 0, x] };
+}
+
+function sizeOverrides() {
+  const { size } = widget;
+  const hints = dimensionHints();
+  const changes = [];
+  if (size.height !== null || size.dimensionModes.height !== "auto") {
+    changes.push(`Высота - ${size.height ?? hints.height}px`);
+  }
+  if (size.width !== null || size.dimensionModes.width !== "fill") {
+    changes.push(`Ширина - ${size.width ?? hints.width}px`);
+  }
+  if (!isSelectionType(widget.type) || isOptionGroup(widget.type)) {
+    const values = spacingSides(size.inset);
+    const defaults = spacingSides(defaultSizeInset());
+    if (values.some((value, index) => value !== defaults[index])) {
+      changes.push(`Отступ - ${values.map(value => `${value}px`).join(" ")}`);
+    }
+  }
+  return changes;
+}
+
+function resetSizeOverrides(heightHint = defaultSize.height) {
+  Object.assign(widget.size, {
+    width: null, height: null, heightHint, heightOffset: 0,
+    outlineWidth: defaultSize.width, dimensionModes: { width: "fill", height: "auto" }, inset: defaultSizeInset(),
+  });
 }
 
 function heightExtras() {
@@ -1946,10 +2014,19 @@ stage.addEventListener("click", event => {
   } else if ("closeFontOverrides" in button.dataset) {
     const notice = button.closest(".font-overrides");
     notice.dataset.dismissed = "true";
-    notice.parentElement.querySelector(".text-style-link, .style-picker").focus();
+    const trigger = notice.parentElement.querySelector(".text-style-link, .style-picker, .checkbox-preset-trigger, [data-step='4']");
+    trigger?.focus();
+  } else if ("resetSizeOverrides" in button.dataset) {
+    resetSizeOverrides();
+    showSettings(".size-steps [data-step='4']");
   } else if ("resetFieldOverrides" in button.dataset) {
-    applyPreset(widget.preset, false);
-    showSettings(".style-picker");
+    if (button.closest(".checkbox-style-with-overrides")) {
+      resetCheckboxPresetOverrides();
+      showSettings(".checkbox-preset-trigger");
+    } else {
+      applyPreset(widget.preset, false);
+      showSettings(".style-picker");
+    }
   } else if ("resetFontOverrides" in button.dataset) {
     const picker = button.closest("[data-text-style-path]");
     const style = modelAt(picker.dataset.textStylePath);
@@ -2067,18 +2144,14 @@ stage.addEventListener("click", event => {
     ui.added.delete("variable");
     showSettings('.commands [data-add="variable"]');
   } else if (step) {
-    const previousHeight = widget.size.height === null
-      ? widget.size.heightHint : widget.size.height - widget.size.heightOffset;
+    const { height, heightHint, heightOffset } = widget.size;
+    const previousHeight = height === null ? heightHint : height - heightOffset;
     const nextHeight = Math.max(defaultSize.height, Math.min(200, previousHeight + Number(step)));
-    if (nextHeight !== previousHeight) {
-      widget.size.height = null;
-      widget.size.heightOffset = 0;
+    if (sizeOverrides().length) {
+      resetSizeOverrides(nextHeight);
+      showSettings(`${ui.view === "size" ? ".header-size" : ".size-steps"} [data-step="${step}"]`);
+    } else {
       widget.size.heightHint = nextHeight;
-      if (widget.size.dimensionModes.height === "fixed") setDimensionMode("height", "auto");
-      const heightInput = content.querySelector('[data-model="size.height"]');
-      if (heightInput) {
-        heightInput.value = "";
-      }
     }
   } else if (button.dataset.spacingToggle) {
     const key = button.dataset.spacingToggle;
@@ -2121,8 +2194,8 @@ stage.addEventListener("click", event => {
     });
   } else if ("borderColor" in button.dataset) {
     const style = widget.styles[ui.state];
-    colorDialog.open(button, { title: "Границы", value: { color: style.borderColor, alpha: style.borderAlpha }, onConfirm: value => {
-      if (!style.borderColor) {
+    colorDialog.open(button, { title: "Границы", previewNone: true, value: { color: style.borderColor, alpha: style.borderAlpha }, onConfirm: value => {
+      if (!style.borderColor && value.color) {
         style.borderMode = "unified";
         style.borderWidth = 1;
         style.borders.fill(1);
@@ -2135,7 +2208,7 @@ stage.addEventListener("click", event => {
     } });
   } else if ("backgroundColor" in button.dataset) {
     const style = widget.styles[ui.state];
-    colorDialog.open(button, { title: "Фон", value: { color: style.background, alpha: style.backgroundAlpha }, onConfirm: value => {
+    colorDialog.open(button, { title: "Фон", allowNone: true, value: { color: style.background, alpha: style.backgroundAlpha }, onConfirm: value => {
       style.background = value.color;
       style.backgroundAlpha = value.alpha;
       showSettings("[data-background-color]");
@@ -2206,20 +2279,8 @@ stage.addEventListener("click", event => {
     showSettings(`[aria-controls="${menuId}"]`);
   } else if ("accented" in button.dataset) {
     const accented = button.dataset.accented === "true";
-    if (widget.accented !== accented) {
-      widget.accented = accented;
-      for (const [state, style] of Object.entries(widget.styles)) {
-        const defaults = selectionStyle(widget.type, state);
-        const active = state === "active";
-        Object.assign(style, {
-          borderColor: accented ? (active ? null : defaultBorderColor(state)) : defaults.borderColor,
-          borderAlpha: 100,
-          background: accented ? (active ? "#F6733C" : "#FFFFFF") : null,
-          backgroundAlpha: 100,
-        });
-        if (active) style.marker = accented ? { color: "#FFFFFF" } : defaults.marker;
-      }
-    }
+    widget.accented = accented;
+    resetCheckboxPresetOverrides();
     showSettings(".checkbox-preset-trigger");
   } else if (button.dataset.preset) {
     widget.preset = button.dataset.preset;
