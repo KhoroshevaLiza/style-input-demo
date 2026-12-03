@@ -47,10 +47,11 @@ function defaultBorderColor(state) {
 
 function fieldGeometry(state, preset = "transparent") {
   const filled = preset === "filled";
+  const radius = filled ? 2 : 0;
   return {
-    radius: 0,
+    radius,
     radiusMode: "unified",
-    cornerRadii: [0, 0, 0, 0],
+    cornerRadii: [radius, radius, radius, radius],
     borders: [0, 0, filled ? 0 : 1, 0],
     borderMode: "sides",
     borderWidth: filled ? 0 : 1,
@@ -487,7 +488,7 @@ function labelPlacementPicker() {
   const selected = widget.label.placement;
   const compactMenu = hasCompactLabelMenu();
   const placements = compactMenu ? labelPlacements.filter(([placement]) => placement !== "small-above") : labelPlacements;
-  const icon = (placement, height) => compactMenu && widget.type !== "flag" && placement === "none"
+  const icon = (placement, height) => compactMenu && placement === "none"
     ? `<span class="period-none-icon"><img src="assets/period-no-label.svg" width="14" height="14" alt=""></span>` :
     `<img src="assets/label-${placement === "none" ? "placement" : placement}.svg" width="20" height="${height}" alt="">`;
   const options = placements.map(([placement, title, height]) =>
@@ -970,7 +971,8 @@ function sampleInputWidth(sample, input, frame) {
   const border = getComputedStyle(frame);
   inputWidthContext.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(" ");
   const letterSpacing = parseFloat(style.letterSpacing) || 0;
-  const extras = [style.paddingLeft, style.paddingRight, border.borderLeftWidth, border.borderRightWidth]
+  const framePadding = input === frame ? [] : [border.paddingLeft, border.paddingRight];
+  const extras = [style.paddingLeft, style.paddingRight, border.borderLeftWidth, border.borderRightWidth, ...framePadding]
     .reduce((width, part) => width + (parseFloat(part) || 0), 0);
   const width = inputWidthContext.measureText(sample).width + letterSpacing * sample.length + extras;
   return Math.ceil(width + 1) + "px";
@@ -1656,8 +1658,7 @@ function updatePreview() {
   const phone = widget.phone;
   previewPhoneFlag.hidden = !phone || !ui.added.has("phoneFormat") || phone.flag === "hidden";
   if (!previewPhoneFlag.hidden) {
-    if (phone.flag === "right") previewInputWrap.after(previewPhoneFlag);
-    else previewInputWrap.before(previewPhoneFlag);
+    previewPhoneFlag.dataset.side = phone.flag;
   }
   previewCalendar.hidden = !style.calendar;
   if (style.calendar) {
@@ -1688,7 +1689,9 @@ function updatePreview() {
   previewText.style.setProperty("--preview-placeholder-color", colorFill(label.color, 60));
   previewText.setAttribute("aria-label", label.text || widget.name || type.previewLabel);
   const [, insetRight, , insetLeft] = spacingSides(size.inset);
-  previewText.style.paddingInline = `${insetLeft}px ${insetRight}px`;
+  const inset = `${insetLeft}px ${insetRight}px`;
+  previewInputWrap.style.paddingInline = previewPhoneFlag.hidden ? "" : inset;
+  previewText.style.paddingInline = previewPhoneFlag.hidden ? inset : "0";
   previewText.style.textAlign = style.align;
   applyTypography(previewText, style);
   previewInputWrap.classList.toggle("preview-sample-width", widget.type === "phone" || widget.type === "ip");
