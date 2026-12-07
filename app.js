@@ -87,7 +87,7 @@ function selectionStyle(type, state) {
     : type === "radioGroup" && state !== "active" ? "#8991a9" : "#000000";
   return {
     color,
-    underline: type === "radioGroup" && state === "hover",
+    underline: ["boolean", "list"].includes(type) ? state !== "rest" : type === "radioGroup" && state === "hover",
     borderColor: type === "radioGroup" && state !== "rest" ? "#ff7033"
       : state === "hover" && (type === "flag" || type === "flagGroup") ? defaultBorderColor(state) : "#d2d6da",
     ...(type === "boolean" ? { icon: { color: "#298e3c", size: 24, gap: 4 } } : {}),
@@ -1495,11 +1495,11 @@ function sizeOverrides() {
   const { size } = widget;
   const hints = dimensionHints();
   const changes = [];
-  if (size.height !== null || size.dimensionModes.height !== "auto") {
-    changes.push(`Высота - ${size.height ?? hints.height}px`);
-  }
   if (size.width !== null || size.dimensionModes.width !== "fill") {
     changes.push(`Ширина - ${size.width ?? hints.width}px`);
+  }
+  if (size.height !== null || size.dimensionModes.height !== "auto") {
+    changes.push(`Высота - ${size.height ?? hints.height}px`);
   }
   const insetChange = widget.type === "radioGroup" && inputInsetOverride();
   if (insetChange) changes.push(insetChange);

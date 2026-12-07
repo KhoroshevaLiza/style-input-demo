@@ -363,19 +363,20 @@ button:hover { background-color: #e9ebef; }
 }
 .font-overrides-trigger:is(:hover, :focus-visible) { background: #cc890d; }
 .font-overrides-panel {
-  display: none; position: absolute; z-index: 7; bottom: calc(100% + 8px); left: -14px;
+  display: none; position: absolute; z-index: 7; bottom: calc(100% + 12px); left: -14px;
   width: 225px; padding: 11px 12px 8px; border-radius: 6px; font-size: 14px;
   font-weight: 400; background: linear-gradient(115deg, #f5faff, #fff 55%, #f5faff);
   box-shadow: 0 0 6px #0003, -1px 1px 2px #5292dc66;
 }
 .font-overrides:not([data-dismissed]):is(:hover, :focus-within) .font-overrides-panel { display: block; }
-.font-overrides-panel::before { content: ""; position: absolute; inset: 100% 0 -8px; }
+.size-overrides .font-overrides-panel { width: 189px; }
+.font-overrides-panel::before { content: ""; position: absolute; inset: 100% 0 -12px; }
 .font-overrides-panel::after {
   content: ""; position: absolute; left: 12px; bottom: -6px; width: 12px; height: 12px;
   transform: rotate(45deg); background: #f5faff; box-shadow: 2px 2px 3px #0002; pointer-events: none;
 }
-.font-overrides[data-below] .font-overrides-panel { top: 100%; bottom: auto; }
-.font-overrides[data-below] .font-overrides-panel::before { display: none; }
+.font-overrides[data-below] .font-overrides-panel { top: calc(100% + 4px); bottom: auto; }
+.font-overrides[data-below] .font-overrides-panel::before { inset: -4px 0 100%; }
 .font-overrides[data-below] .font-overrides-panel::after { top: -6px; bottom: auto; box-shadow: -2px -2px 3px #0002; }
 .font-overrides-close { position: absolute; right: 4px; top: 8px; }
 .font-overrides-heading, .font-overrides-actions { color: var(--muted); }
