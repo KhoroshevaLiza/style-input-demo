@@ -765,9 +765,10 @@ function checkboxOverrides() {
 
 function checkboxPresetPicker() {
   const changes = checkboxOverrides();
-  const gap = widget.size.inset.x;
-  if (widget.type === "flagGroup" && gap !== defaultSizeInset().x) {
-    changes.push(`Отступ - ${gap}px`);
+  if (widget.type === "flagGroup") {
+    const axis = ui.added.has("flagHorizontal") ? "x" : "y";
+    const gap = widget.size.inset[axis];
+    if (gap !== defaultSizeInset()[axis]) changes.push(`Отступ - ${gap}px`);
   }
   const option = accented => `<span class="checkbox-preset-icon${accented ? " accented" : ""}" aria-hidden="true"></span>${accented ? "Акцентный" : "Неакцентный"}`;
   return `<span class="field-style-with-overrides checkbox-style-with-overrides"><span class="pattern-picker checkbox-preset-picker">
@@ -1399,7 +1400,7 @@ function fieldView() {
   const markerCard = path => `<div class="card"><div class="row"><strong>Маркер</strong>${textColorButton(path + ".marker")}</div></div>`;
   if (widget.type === "flag" || widget.type === "flagGroup") {
     const spacingCard = widget.type === "flagGroup"
-      ? `<div class="card">${row("Отступ", spacingControl("size.inset.x", "Отступ между вариантами", 40))}</div>`
+      ? `<div class="card">${row("Отступ", spacingControl(ui.added.has("flagHorizontal") ? "size.inset.x" : "size.inset.y", "Отступ между вариантами", 40))}</div>`
       : "";
     return fontControls("styles.rest") +
       `<div class="card">${row("Маркер", textColorButton("styles.active.marker"))}</div>` + spacingCard;
@@ -1518,7 +1519,8 @@ function heightExtras() {
   const nameRow = ui.added.has("fullNameTwoRows") ? defaultSize.height : 0;
   const groupRows = isOptionGroup(widget.type) && !ui.added.has("flagHorizontal") ? Math.max(0, widget.listOptions.length - 1) : 0;
   const rowHeight = widget.type === "flagGroup" && widget.checkboxSize === "l" ? 32 : defaultSize.height;
-  return top + bottom + labelRowHeight() + nameRow + groupRows * rowHeight;
+  const rowGap = widget.type === "flagGroup" ? widget.size.inset.y : 0;
+  return top + bottom + labelRowHeight() + nameRow + groupRows * (rowHeight + rowGap);
 }
 
 function dimensionHints() {
@@ -1566,7 +1568,7 @@ function dimensionControl(dimension, label, min, max) {
 }
 
 function spacingControl(path, label, max, vertical = false) {
-  const icon = path === "size.buttonGap" || (path === "size.inset.x" && isOptionGroup(widget.type)) ? "spacing-option-group.svg"
+  const icon = path === "size.buttonGap" || (path === "size.inset.x" && isOptionGroup(widget.type)) || (path === "size.inset.y" && widget.type === "flagGroup") ? "spacing-option-group.svg"
     : vertical ? "spacing-vertical.svg" : "spacing-horizontal.svg";
   return `<span class="spacing-control"><img class="spacing-icon" src="assets/${icon}" width="12" height="12" alt="">${numberInput(path, label, 0, max)}</span>`;
 }
@@ -1835,7 +1837,11 @@ function updatePreview() {
         const caption = option.nextElementSibling;
         if (caption) applyTypography(caption, option.checked ? selectedStyle : unselectedStyle);
       }
-      if (isFlagGroup) selection.querySelector(".preview-flag-options").style.columnGap = ((insetLeft + insetRight) / 2 + 4) + "px";
+      if (isFlagGroup) {
+        const options = selection.querySelector(".preview-flag-options");
+        options.style.columnGap = ((insetLeft + insetRight) / 2 + 4) + "px";
+        options.style.rowGap = widget.type === "flagGroup" ? size.inset.y + "px" : "";
+      }
     }
   }
   applyTypography(previewLabel, label);
