@@ -74,7 +74,7 @@ function fieldStyle(state) {
 }
 
 function isSelectionType(type) {
-  return ["boolean", "list", "flag", "flagGroup", "radioGroup"].includes(type);
+  return ["boolean", "booleanButtons", "list", "flag", "flagGroup", "radioGroup"].includes(type);
 }
 
 function hasSelectionBorder(type) {
@@ -144,6 +144,14 @@ const widgetTypes = {
     title: "Логическое", placeholder: "", previewLabel: "Предпросмотр логического поля",
     maximum: { name: "ДокументПодписан", defaultValue: "yes", label: "Документ подписан" },
   },
+  booleanButtons: {
+    title: "Логическое", placeholder: "", previewLabel: "Предпросмотр логического поля с кнопками",
+    maximum: { name: "ДокументПодписан", label: "Документ подписан" },
+  },
+  employee: {
+    title: "Сотрудники", placeholder: "", previewLabel: "Предпросмотр поля «Сотрудники»",
+    maximum: { name: "Участники", defaultValue: "Миронова Анна", placeholder: "Участники рассылки", label: "Сотрудники" },
+  },
   flag: {
     title: "Флаг", placeholder: "", previewLabel: "Предпросмотр флага",
     maximum: { name: "ТребуетсяНовыйАккаунт", defaultValue: "yes", label: "Создать аккаунт", flagText: "Согласен" },
@@ -176,6 +184,7 @@ function createWidget(type) {
     name: "",
     defaultValue: "",
     ...(type === "flag" ? { flagText: "", flagTextSide: "right" } : {}),
+    ...(["flag", "flagGroup"].includes(type) ? { checkboxSize: "s" } : {}),
     ...(type === "list" || isOptionGroup(type) ? { listOptions: type === "radioGroup" ? ["Первый", "Второй"] : ["Первый"], listDefaults: [], listSorted: false, listVisibleCount: 6 } : {}),
     ...(type === "fullName" ? { nameParts: ["", "", ""] } : {}),
     ...(type === "phone" ? { phone: { mode: "mobile", flag: "left" } } : {}),
@@ -195,6 +204,11 @@ function createWidget(type) {
       outer: { x: 0, y: 0, expanded: false, sides: [0, 0, 0, 0] },
       inner: { x: 0, y: 0, expanded: false, sides: [0, 0, 0, 0] },
       inset: { x: isOptionGroup(type) ? 12 : 0, y: 0, expanded: false, sides: [0, 0, 0, 0] },
+      ...(type === "booleanButtons" ? {
+        buttonInset: 12,
+        buttonInner: { x: 12, y: 0, expanded: false, sides: [0, 12, 0, 12] },
+        buttonGap: 8,
+      } : {}),
     },
     styles: Object.fromEntries(states.map(([state]) => [state, {
       ...fieldStyle(state),
@@ -261,11 +275,13 @@ function widgetFooterOptions() {
     (id !== "fullNameTwoRows" || widget.type === "fullName") &&
     (id !== "flagText" || widget.type === "flag") &&
     (id !== "flagHorizontal" || isOptionGroup(widget.type)) &&
-    (!["listMultiple", "listSearch"].includes(id) || widget.type === "list"));
+    (id !== "listMultiple" || ["list", "employee"].includes(widget.type)) &&
+    (id !== "listSearch" || widget.type === "list"));
 }
 function widgetLimitOptions() {
   if (widget.type === "list") return [dateLimitOptions[0], ["listVisible", "Выводимые варианты"], dateLimitOptions[1]];
-  return widgetTypes[widget.type].dateFormat || isOptionGroup(widget.type) || ["mask", "phone", "ip", "fullName", "boolean", "flag"].includes(widget.type) ? dateLimitOptions : numericLimitOptions[widget.type] ?? textLimitOptions;
+  if (widget.type === "employee") return [dateLimitOptions[0], ["employeePosition", "С учетом должности"], dateLimitOptions[1]];
+  return widgetTypes[widget.type].dateFormat || ["mask", "phone", "ip", "fullName"].includes(widget.type) || isSelectionType(widget.type) ? dateLimitOptions : numericLimitOptions[widget.type] ?? textLimitOptions;
 }
 const appearanceParts = ["field", "size", "label"];
 let separateAppearance = document.querySelector('input[name="appearance-mode"]:checked')?.value === "separate";
@@ -284,6 +300,8 @@ const previewLabel = document.querySelector("#preview-label");
 const previewText = document.querySelector("#preview-text");
 let previewDateInput = null;
 const previewInputWrap = previewText.parentElement;
+const previewEmployeeIcon = document.querySelector(".employee-directory-icon");
+const previewEmployeeReset = document.querySelector(".preview-employee-reset");
 const previewBoolean = document.querySelector(".preview-boolean");
 const previewFlag = document.querySelector(".preview-flag");
 const previewFlagGroup = document.querySelector(".preview-flag-group");
@@ -481,7 +499,7 @@ const labelPlacements = [
 ];
 
 function hasCompactLabelMenu() {
-  return isOptionGroup(widget.type) || ["period", "ip", "fullName", "boolean", "flag"].includes(widget.type);
+  return isOptionGroup(widget.type) || ["period", "ip", "fullName", "boolean", "booleanButtons", "flag"].includes(widget.type);
 }
 
 function labelPlacementPicker() {
@@ -527,6 +545,17 @@ function flagTextPicker() {
 
 function metadataTextRow(id) {
   const { path, title, label, caption, remove } = metadataTextFields[id];
+  if (id === "defaultValue" && widget.type === "employee") {
+    const value = widget.defaultValue;
+    return `<div class="metadata-text-row employee-default-row">
+      <button class="name-row" type="button" data-toggle-employee-default aria-label="${label}" aria-pressed="${Boolean(value)}">
+        <span>${escapeHtml(value || title)}</span>
+      </button>
+      ${value ? '<button class="border-reset metadata-text-reset" type="button" data-reset-employee-default aria-label="Сбросить значение по умолчанию"><img src="assets/border-reset.svg" width="9" height="9" alt=""></button>' : ""}
+      ${value ? `<span class="name-caption">${caption}</span>` : ""}
+      <span class="name-icon" aria-hidden="true">&#xea90;</span>
+    </div>`;
+  }
   return `<div class="metadata-text-row${id === "defaultValue" ? " default-value-row" : ""}">
     <span class="metadata-text-control${id === "label" ? " with-icon" : id === "flagText" ? " flag-text-control" : ""}"${id === "label" ? ` style="--label-text-color:${colorFill(widget.label.color, widget.label.colorAlpha ?? 100)}"` : ""}>
       ${textInput(path, label, title)}
@@ -685,6 +714,8 @@ function fieldOverrides() {
 function fieldPresetPicker() {
   const { color, colorAlpha = 100 } = widget.styles.rest;
   const changes = fieldOverrides();
+  const insetChange = inputInsetOverride(true);
+  if (insetChange) changes.push(insetChange);
   return `<span class="field-style-with-overrides"><span class="style-picker-shell" data-field-preset="${widget.preset}" style="color:${colorFill(color, colorAlpha)}">
     <button class="style-picker" type="button" data-text-styles aria-expanded="false" aria-controls="field-preset-menu">${fieldPresets[widget.preset]}</button>
     <span class="field-preset-menu" id="field-preset-menu" role="group" aria-label="Стиль поля" hidden>
@@ -703,7 +734,7 @@ function checkboxPresetDefaults(state, accented) {
     borderAlpha: 100,
     background: accented ? (active ? "#F6733C" : "#FFFFFF") : null,
     backgroundAlpha: 100,
-    ...(active ? { marker: { color: accented ? "#FFFFFF" : "#cc3d00" } } : {}),
+    ...(active ? { marker: { color: accented ? "#F6733C" : "#cc3d00" } } : {}),
   };
 }
 
@@ -711,6 +742,7 @@ function resetCheckboxPresetOverrides() {
   for (const [state, style] of Object.entries(widget.styles)) {
     Object.assign(style, checkboxPresetDefaults(state, widget.accented));
   }
+  if (widget.type === "flagGroup") widget.size.inset = defaultSizeInset();
 }
 
 function checkboxOverrides() {
@@ -725,7 +757,7 @@ function checkboxOverrides() {
     ]) {
       if (color?.toUpperCase() === defaultColor?.toUpperCase() && (!color || (alpha ?? 100) === 100)) continue;
       const value = color ? color.toUpperCase() + ((alpha ?? 100) === 100 ? "" : `, ${alpha / 100}`) : "пусто";
-      changes.push(`${state === "rest" ? "" : title + ": "}${label} - ${value}`);
+      changes.push(`${state === "rest" || label === "Маркер" ? "" : title + ": "}${label} - ${value}`);
     }
   }
   return changes;
@@ -733,6 +765,10 @@ function checkboxOverrides() {
 
 function checkboxPresetPicker() {
   const changes = checkboxOverrides();
+  const gap = widget.size.inset.x;
+  if (widget.type === "flagGroup" && gap !== defaultSizeInset().x) {
+    changes.push(`Отступ - ${gap}px`);
+  }
   const option = accented => `<span class="checkbox-preset-icon${accented ? " accented" : ""}" aria-hidden="true"></span>${accented ? "Акцентный" : "Неакцентный"}`;
   return `<span class="field-style-with-overrides checkbox-style-with-overrides"><span class="pattern-picker checkbox-preset-picker">
     <button class="checkbox-preset-trigger" type="button" data-text-styles aria-expanded="false" aria-controls="checkbox-preset-menu">${option(widget.accented)}</button>
@@ -748,6 +784,8 @@ const sizeStepButtons = `
   <button class="step" type="button" data-step="-4" aria-label="Уменьшить высоту"><img src="assets/size-minus.svg" width="13" height="2" alt=""></button>
   <button class="step" type="button" data-step="4" aria-label="Увеличить высоту"><img src="assets/size-plus.svg" width="13" height="13" alt=""></button>
 `;
+const checkboxSizes = ["s", "m", "l"];
+const checkboxHeights = [24, 28, 32];
 document.querySelector(".header-size").innerHTML = sizeStepButtons;
 
 function propertyReset(id, title) {
@@ -1063,12 +1101,13 @@ function booleanValue(value) {
 function booleanDefaultPicker() {
   const isFlag = widget.type === "flag";
   const values = isFlag ? { "": "Не выбрано", yes: "Выбрано" } : booleanValues;
-  const renderValue = value => isFlag ? `<span class="boolean-value-text">${values[value]}</span>` : booleanValue(value);
+  const textOnly = isFlag || widget.type === "booleanButtons";
+  const renderValue = value => textOnly ? `<span class="boolean-value-text">${values[value]}</span>` : booleanValue(value);
   return `<div class="row date-settings-row"><span class="row-label">По умолчанию</span>
     <span class="pattern-picker">
       <button class="link text-style-link boolean-value boolean-trigger" type="button" data-text-styles aria-controls="boolean-default-menu" aria-expanded="false">${renderValue(widget.defaultValue)}</button>
       <span class="text-style-menu position-menu boolean-default-menu${isFlag ? " flag-default-menu" : ""}" id="boolean-default-menu" role="group" aria-label="Значение по умолчанию" hidden>
-        <span class="text-style-options">${Object.keys(values).map(value => `<button class="text-style-option boolean-value${widget.defaultValue === value ? " selected" : ""}" type="button" data-boolean-default="${value}" aria-pressed="${widget.defaultValue === value}">${renderValue(value)}</button>`).join("")}</span>
+        <span class="text-style-options">${Object.keys(values).map(value => `<button class="text-style-option boolean-value${widget.defaultValue === value ? " selected" : ""}" type="button" data-boolean-default="${value}" aria-pressed="${widget.defaultValue === value}">${isFlag ? renderValue(value) : booleanValue(value)}</button>`).join("")}</span>
         <button class="text-style-close" type="button" data-close-text-styles aria-label="Закрыть меню">${inlineIcon("close", 12, 12)}</button>
       </span>
     </span>
@@ -1163,7 +1202,7 @@ function mainView() {
       <p class="mask-help">d — цифра,<br>L — прописная буква,<br>l — строчная буква,<br>x — буква или цифра.</p>
     </div>` : ""}
     ${widget.phone && ui.added.has("phoneFormat") ? phoneSettings() : ""}
-    ${widget.listOptions ? "" : ["boolean", "flag"].includes(widget.type) ? booleanDefaultPicker() : widget.nameParts ? fullNameDefaults() : widget.dateFormat ? dateSettings() : widget.type === "ip" ? ipDefaultField() : metadataTextRow("defaultValue")}
+    ${widget.listOptions ? "" : ["boolean", "booleanButtons", "flag"].includes(widget.type) ? booleanDefaultPicker() : widget.nameParts ? fullNameDefaults() : widget.dateFormat ? dateSettings() : widget.type === "ip" ? ipDefaultField() : metadataTextRow("defaultValue")}
     ${ui.added.has("variable") ? `<div class="metadata-text-row">
       <button class="name-row" type="button" data-toggle-name aria-pressed="${Boolean(widget.name)}">
         <span>${widget.name || "Переменная"}</span>
@@ -1176,8 +1215,9 @@ function mainView() {
     ${ui.added.has("flagText") ? metadataTextRow("flagText") : ""}
   </div>
   ${widget.listOptions ? listOptionsCard() : ""}
-  ${(numericRows || ["listMultiple", "listSearch", "listVisible", "required", "multiline", "length", "pattern", "fullNameTwoRows", "flagHorizontal"].some(id => ui.added.has(id))) ? `<div class="card added-options">
+  ${(numericRows || ["listMultiple", "listSearch", "listVisible", "required", "employeePosition", "multiline", "length", "pattern", "fullNameTwoRows", "flagHorizontal"].some(id => ui.added.has(id))) ? `<div class="card added-options">
     ${ui.added.has("required") ? `<div class="row">Заполнять обязательно${propertyReset("required", "Заполнять обязательно")}</div>` : ""}
+    ${ui.added.has("employeePosition") ? `<div class="row">С учетом должности${propertyReset("employeePosition", "С учетом должности")}</div>` : ""}
     ${ui.added.has("fullNameTwoRows") ? `<div class="row">Выводить в 2 строки${propertyReset("fullNameTwoRows", "В 2 строки")}</div>` : ""}
     ${ui.added.has("listMultiple") ? `<div class="row">Множественный выбор${propertyReset("listMultiple", "Множественный выбор")}</div>` : ""}
     ${ui.added.has("flagHorizontal") ? `<div class="row">Горизонтальная ориентация${propertyReset("flagHorizontal", "Горизонтальная ориентация")}</div>` : ""}
@@ -1348,15 +1388,33 @@ function fieldView() {
   const path = "styles." + ui.state;
   const style = widget.styles[ui.state];
   const selection = isSelectionType(widget.type);
-  const tabs = states.map(([state, name]) =>
-    `<button type="button" data-state="${state}" aria-pressed="${ui.state === state}">${name}</button>`).join("");
+  if (widget.type === "booleanButtons") {
+    return `${fontControls("styles.rest")}
+      <div class="card size-spacing">
+        <strong class="size-card-heading">Отступы</strong>
+        ${row("Между", spacingControl("size.buttonGap", "Отступ между кнопками", 40))}
+        ${spacingEditor("buttonInner", "Внутренние", "Внутренний отступ кнопок", 40)}
+      </div>`;
+  }
+  const markerCard = path => `<div class="card"><div class="row"><strong>Маркер</strong>${textColorButton(path + ".marker")}</div></div>`;
+  if (widget.type === "flag" || widget.type === "flagGroup") {
+    const spacingCard = widget.type === "flagGroup"
+      ? `<div class="card">${row("Отступ", spacingControl("size.inset.x", "Отступ между вариантами", 40))}</div>`
+      : "";
+    return fontControls("styles.rest") +
+      `<div class="card">${row("Маркер", textColorButton("styles.active.marker"))}</div>` + spacingCard;
+  }
+  const usesPressedLabel = widget.type === "boolean" || widget.type === "list";
+  const tabs = states.map(([state, name]) => {
+    const title = usesPressedLabel && state === "active" ? "При нажатии" : name;
+    return `<button type="button" data-state="${state}" aria-pressed="${ui.state === state}">${title}</button>`;
+  }).join("");
   if (selection) return `<div class="tabs selection-tabs" role="group" aria-label="Состояние поля">${tabs}</div>
     ${hasSelectionBorder(widget.type) ? `<div class="card">${row("Границы", fieldColorButton("border-color", "Границы", style.borderColor, style.borderAlpha) +
       (style.borderColor ? '<button class="border-reset field-color-reset" type="button" data-border-reset aria-label="Убрать границы"><img src="assets/border-reset.svg" width="9" height="9" alt=""></button>' : ""))}</div>
     <div class="card">${row("Фон", backgroundEditor(style))}</div>` : ""}
     ${fontControls(path)}
-    ${style.icon ? calendarControls(path + ".icon", "Иконка") : ""}
-    ${style.marker ? `<div class="card"><div class="row"><strong>Маркер</strong>${textColorButton(path + ".marker")}</div></div>` : ""}`;
+    ${style.marker ? markerCard(path) : ""}`;
   return `<div class="tabs" role="group" aria-label="Состояние поля">${tabs}</div>
   <div class="card field-geometry">
     ${radiusEditor(path, style)}
@@ -1365,7 +1423,8 @@ function fieldView() {
   <div class="card field-effects">
     ${row("Фон", backgroundEditor(style))}
     ${shadowEditor(style.shadow)}
-  </div>${fontControls(path, !widget.dateFormat)}${style.calendar ? calendarControls(path + ".calendar") : ""}`;
+  </div>${fontControls(path, !widget.dateFormat)}${style.calendar ? calendarControls(path + ".calendar") : ""}
+  <div class="card">${spacingEditor("inset", "Отступы", "Отступ текста в области ввода", 40, true)}</div>`;
 }
 
 function labelView() {
@@ -1410,9 +1469,25 @@ function spacingSides({ x, y, sides: values, expanded }) {
   return expanded ? values : [y, x, y, x];
 }
 
+function resetButtonSpacing(inset = widget.size.buttonInset) {
+  Object.assign(widget.size, {
+    buttonInset: inset,
+    buttonInner: { x: inset, y: 0, expanded: false, sides: [0, inset, 0, inset] },
+    buttonGap: 8,
+  });
+}
+
 function defaultSizeInset() {
   const x = widget.preset === "filled" ? 4 : isOptionGroup(widget.type) ? 12 : 0;
   return { x, y: 0, expanded: false, sides: [0, x, 0, x] };
+}
+
+function inputInsetOverride(horizontalOnly = false) {
+  const values = spacingSides(widget.size.inset);
+  const defaults = spacingSides(defaultSizeInset());
+  const sides = horizontalOnly ? [3, 1] : [0, 1, 2, 3];
+  return sides.some(index => values[index] !== defaults[index])
+    ? `Отступ - ${sides.map(index => `${values[index]}px`).join(" ")}` : "";
 }
 
 function sizeOverrides() {
@@ -1425,28 +1500,25 @@ function sizeOverrides() {
   if (size.width !== null || size.dimensionModes.width !== "fill") {
     changes.push(`Ширина - ${size.width ?? hints.width}px`);
   }
-  if (!isSelectionType(widget.type) || isOptionGroup(widget.type)) {
-    const values = spacingSides(size.inset);
-    const defaults = spacingSides(defaultSizeInset());
-    if (values.some((value, index) => value !== defaults[index])) {
-      changes.push(`Отступ - ${values.map(value => `${value}px`).join(" ")}`);
-    }
-  }
+  const insetChange = widget.type === "radioGroup" && inputInsetOverride();
+  if (insetChange) changes.push(insetChange);
   return changes;
 }
 
 function resetSizeOverrides(heightHint = defaultSize.height) {
   Object.assign(widget.size, {
     width: null, height: null, heightHint, heightOffset: 0,
-    outlineWidth: defaultSize.width, dimensionModes: { width: "fill", height: "auto" }, inset: defaultSizeInset(),
+    outlineWidth: defaultSize.width, dimensionModes: { width: "fill", height: "auto" },
   });
+  if (widget.type === "radioGroup") widget.size.inset = defaultSizeInset();
 }
 
 function heightExtras() {
   const [top, , bottom] = spacingSides(widget.size.inner);
   const nameRow = ui.added.has("fullNameTwoRows") ? defaultSize.height : 0;
   const groupRows = isOptionGroup(widget.type) && !ui.added.has("flagHorizontal") ? Math.max(0, widget.listOptions.length - 1) : 0;
-  return top + bottom + labelRowHeight() + nameRow + groupRows * defaultSize.height;
+  const rowHeight = widget.type === "flagGroup" && widget.checkboxSize === "l" ? 32 : defaultSize.height;
+  return top + bottom + labelRowHeight() + nameRow + groupRows * rowHeight;
 }
 
 function dimensionHints() {
@@ -1455,7 +1527,13 @@ function dimensionHints() {
   const fontSize = widget.label.text && widget.label.placement === "left"
     ? Math.max(style.fontSize, widget.label.fontSize) : style.fontSize;
   const [top, , bottom] = style.borderMode === "sides" ? style.borders : [style.borderWidth, 0, style.borderWidth];
-  const contentHeight = Math.ceil(fontSize * 1.2) + (style.borderColor ? top + bottom : 0);
+  let contentHeight = Math.ceil(fontSize * 1.2) + (style.borderColor ? top + bottom : 0);
+  if (widget.checkboxSize === "l") contentHeight = Math.max(contentHeight, 32);
+  if (widget.type === "booleanButtons" && !widget.defaultValue) {
+    const [innerTop, , innerBottom] = spacingSides(widget.size.buttonInner);
+    const textHeight = Math.ceil(widget.styles.rest.fontSize * 1.2);
+    contentHeight = Math.max(contentHeight, textHeight + innerTop + innerBottom + 2);
+  }
   return {
     width: dimensionModes.width === "auto" ? contentWidth : outlineWidth,
     height: (dimensionModes.height === "auto" ? Math.max(heightHint, contentHeight) : heightHint) + heightExtras(),
@@ -1488,7 +1566,7 @@ function dimensionControl(dimension, label, min, max) {
 }
 
 function spacingControl(path, label, max, vertical = false) {
-  const icon = path === "size.inset.x" && isOptionGroup(widget.type) ? "spacing-option-group.svg"
+  const icon = path === "size.buttonGap" || (path === "size.inset.x" && isOptionGroup(widget.type)) ? "spacing-option-group.svg"
     : vertical ? "spacing-vertical.svg" : "spacing-horizontal.svg";
   return `<span class="spacing-control"><img class="spacing-icon" src="assets/${icon}" width="12" height="12" alt="">${numberInput(path, label, 0, max)}</span>`;
 }
@@ -1540,7 +1618,7 @@ function sizeView() {
     <strong class="size-card-heading">Отступы</strong>
     ${spacingEditor("outer", "Внешние", "Внешний отступ", 64)}
     ${spacingEditor("inner", "Внутренние", "Внутренний отступ", 40)}
-    ${!isSelectionType(widget.type) || isOptionGroup(widget.type) ? spacingEditor("inset", "В области ввода", "Отступ текста в области ввода", 40, true) : ""}
+    ${widget.type === "radioGroup" ? spacingEditor("inset", "В области ввода", "Отступ текста в области ввода", 40, true) : ""}
   </div>`;
 }
 
@@ -1558,6 +1636,9 @@ function showSettings(focusSelector) {
   document.querySelector(".header-size").hidden = ui.view !== "size";
   content.dataset.view = ui.view;
   content.innerHTML = renderView[ui.view]();
+  for (const button of document.querySelectorAll(".size-steps [data-step]")) {
+    button.disabled = widget.checkboxSize === (button.dataset.step === "-4" ? "s" : "l");
+  }
   positionAddMenu();
   syncShadowControls();
   if (focusSelector) document.querySelector(focusSelector)?.focus();
@@ -1623,10 +1704,15 @@ function updatePreview() {
   previewPeriodEndWrap.hidden = !isPeriod;
   previewPeriodDash.hidden = !isPeriod;
   previewFullName.hidden = !widget.nameParts;
-  const isBoolean = widget.type === "boolean";
+  const isBooleanButtons = widget.type === "booleanButtons";
+  const isBoolean = widget.type === "boolean" || isBooleanButtons;
   const isFlag = widget.type === "flag";
   const isFlagGroup = isOptionGroup(widget.type);
   const isList = widget.type === "list";
+  const isEmployee = widget.type === "employee";
+  previewEmployeeIcon.hidden = !isEmployee;
+  previewEmployeeReset.hidden = !isEmployee || !widget.defaultValue;
+  previewText.readOnly = isEmployee;
   previewInputWrap.hidden = Boolean(widget.nameParts) || isBoolean || isList || isFlag || isFlagGroup;
   previewList.hidden = !isList;
   previewBoolean.hidden = !isBoolean;
@@ -1644,8 +1730,18 @@ function updatePreview() {
     previewFlag.dataset.textSide = widget.flagTextSide;
   }
   if (isBoolean) {
-    previewBoolean.innerHTML = booleanValue(widget.defaultValue);
+    previewBoolean.classList.toggle("preview-boolean-buttons", isBooleanButtons);
+    previewBoolean.innerHTML = isBooleanButtons
+      ? widget.defaultValue ? `<span>${booleanValues[widget.defaultValue]}</span>`
+        : '<span class="preview-boolean-pill">Да</span><span class="preview-boolean-pill">Нет</span>'
+      : booleanValue(widget.defaultValue);
     previewBoolean.classList.toggle("boolean-required", required);
+    if (isBooleanButtons) {
+      previewBoolean.style.gap = size.buttonGap + "px";
+      for (const pill of previewBoolean.querySelectorAll(".preview-boolean-pill")) {
+        pill.style.padding = spacingSides(size.buttonInner).map(value => value + "px").join(" ");
+      }
+    }
   }
   previewFullName.classList.toggle("full-name-two-rows", ui.added.has("fullNameTwoRows"));
   const wraps = widget.nameParts ? [previewFullName] : isPeriod ? [previewInputWrap, previewPeriodEndWrap] : [previewInputWrap];
@@ -1686,12 +1782,12 @@ function updatePreview() {
   const showNameAsPlaceholder = floatingLabel || label.placement === "none";
   previewText.placeholder = (showNameAsPlaceholder && label.text) || placeholder;
   previewText.required = required;
-  previewText.style.setProperty("--preview-placeholder-color", colorFill(label.color, 60));
   previewText.setAttribute("aria-label", label.text || widget.name || type.previewLabel);
   const [, insetRight, , insetLeft] = spacingSides(size.inset);
   const inset = `${insetLeft}px ${insetRight}px`;
-  previewInputWrap.style.paddingInline = previewPhoneFlag.hidden ? "" : inset;
-  previewText.style.paddingInline = previewPhoneFlag.hidden ? inset : "0";
+  const insetWrap = isEmployee || !previewPhoneFlag.hidden;
+  previewInputWrap.style.paddingInline = insetWrap ? inset : "";
+  previewText.style.paddingInline = insetWrap ? "0" : inset;
   previewText.style.textAlign = style.align;
   applyTypography(previewText, style);
   previewInputWrap.classList.toggle("preview-sample-width", widget.type === "phone" || widget.type === "ip");
@@ -1699,7 +1795,6 @@ function updatePreview() {
   if (isPeriod) {
     previewText.setAttribute("aria-label", "Начало периода");
     previewPeriodEnd.placeholder = defaultPlaceholder;
-    previewPeriodEnd.style.setProperty("--preview-placeholder-color", colorFill(label.color, 60));
     previewPeriodEnd.style.paddingInline = previewText.style.paddingInline;
     previewPeriodEnd.style.textAlign = style.align;
     applyTypography(previewPeriodEnd, style);
@@ -1709,7 +1804,6 @@ function updatePreview() {
     previewFullName.style.paddingInline = previewText.style.paddingInline;
     previewNameParts[0].required = required;
     for (const input of previewNameParts) {
-      input.style.setProperty("--preview-placeholder-color", colorFill(label.color, 60));
       input.style.textAlign = style.align;
       applyTypography(input, style);
     }
@@ -1717,7 +1811,7 @@ function updatePreview() {
   if (isList) updateListPreview(required);
   if (isList || isBoolean || isFlag || isFlagGroup) {
     const selection = isList ? previewList : isBoolean ? previewBoolean : isFlag ? previewFlag : previewFlagGroup;
-    if (!isFlag && !isFlagGroup) applyTypography(selection, style);
+    if (!isFlag && !isFlagGroup) applyTypography(selection, isBooleanButtons ? widget.styles.rest : style);
     if (style.icon) {
       const icon = selection.querySelector(".boolean-yes");
       if (icon) {
@@ -1728,6 +1822,8 @@ function updatePreview() {
     }
     if (isFlag || isFlagGroup) {
       selection.classList.toggle("accented-flag", widget.accented);
+      if (widget.checkboxSize) selection.dataset.checkboxSize = widget.checkboxSize;
+      else delete selection.dataset.checkboxSize;
       const unselectedStyle = state === "active" ? widget.styles.rest : style;
       const selectedStyle = widget.styles.active;
       selection.style.setProperty("--selected-option-border", colorFill(selectedStyle.borderColor, selectedStyle.borderAlpha));
@@ -1751,15 +1847,11 @@ function updatePreview() {
   }
 }
 
-function applyPreset(preset, resetInset = true) {
-  const filled = preset === "filled";
+function applyPreset(preset) {
   for (const [state, style] of Object.entries(widget.styles)) {
     Object.assign(style, fieldGeometry(state, preset));
   }
-  if (!resetInset) return;
-  const inset = filled ? 4 : 0;
-  widget.size.inset.x = inset;
-  widget.size.inset.sides = [0, inset, 0, inset];
+  widget.size.inset = defaultSizeInset();
 }
 
 function syncShadowControls(source) {
@@ -1917,12 +2009,20 @@ for (const input of document.querySelectorAll('input[name="appearance-mode"]')) 
 }
 
 function resetAppearancePart(part, defaults) {
+  const buttonSpacing = ["buttonInset", "buttonInner", "buttonGap"];
   if (part === "field") {
     widget.preset = defaults.preset;
     widget.accented = defaults.accented;
     widget.styles = defaults.styles;
+    if (widget.type === "booleanButtons") resetButtonSpacing();
+    if (!isSelectionType(widget.type) || widget.type === "flagGroup") widget.size.inset = defaults.size.inset;
   } else if (part === "size") {
+    const { inset } = widget.size;
+    if (widget.type === "booleanButtons") {
+      for (const key of buttonSpacing) defaults.size[key] = widget.size[key];
+    }
     widget.size = defaults.size;
+    if (widget.type !== "radioGroup") widget.size.inset = inset;
   } else {
     const { text, placement } = widget.label;
     widget.label = { ...defaults.label, text, placement };
@@ -1966,6 +2066,13 @@ stage.addEventListener("keydown", event => {
 });
 stage.addEventListener("input", updateModel);
 stage.addEventListener("change", updateModel);
+previewEmployeeReset.addEventListener("click", () => {
+  widget.defaultValue = "";
+  setPreviewValue("");
+  showSettings();
+  updatePreview();
+  previewText.focus();
+});
 stage.addEventListener("pointerover", event => {
   const notice = event.target.closest(".font-overrides");
   if (notice && !notice.contains(event.relatedTarget)) positionFontNotice(notice);
@@ -2027,7 +2134,7 @@ stage.addEventListener("click", event => {
       resetCheckboxPresetOverrides();
       showSettings(".checkbox-preset-trigger");
     } else {
-      applyPreset(widget.preset, false);
+      applyPreset(widget.preset);
       showSettings(".style-picker");
     }
   } else if ("resetFontOverrides" in button.dataset) {
@@ -2092,7 +2199,7 @@ stage.addEventListener("click", event => {
     clearMaximumSelection();
     const id = button.dataset.removeProperty;
     ui.added.delete(id);
-    if (id === "listMultiple") {
+    if (id === "listMultiple" && widget.listDefaults) {
       widget.listDefaults = widget.listDefaults.slice(0, 1);
     }
     if (id === "listVisible") widget.listVisibleCount = 6;
@@ -2141,6 +2248,11 @@ stage.addEventListener("click", event => {
   } else if ("toggleName" in button.dataset) {
     widget.name = widget.name ? "" : widgetTypes[widget.type].maximum.name;
     showSettings("[data-toggle-name]");
+  } else if ("toggleEmployeeDefault" in button.dataset || "resetEmployeeDefault" in button.dataset) {
+    widget.defaultValue = widget.defaultValue || "resetEmployeeDefault" in button.dataset
+      ? "" : widgetTypes.employee.maximum.defaultValue;
+    setPreviewValue(widget.defaultValue);
+    showSettings("[data-toggle-employee-default]");
   } else if ("removeVariable" in button.dataset) {
     clearMaximumSelection();
     widget.name = "";
@@ -2150,7 +2262,20 @@ stage.addEventListener("click", event => {
     const { height, heightHint, heightOffset } = widget.size;
     const previousHeight = height === null ? heightHint : height - heightOffset;
     const nextHeight = Math.max(defaultSize.height, Math.min(200, previousHeight + Number(step)));
-    if (sizeOverrides().length) {
+    if (widget.checkboxSize) {
+      const index = checkboxSizes.indexOf(widget.checkboxSize) + Math.sign(Number(step));
+      if (index < 0 || index >= checkboxSizes.length) return;
+      widget.checkboxSize = checkboxSizes[index];
+      if (height === null && widget.size.dimensionModes.height === "auto") {
+        widget.size.heightHint = checkboxHeights[index];
+      }
+      const focusStep = index === 0 ? 4 : index === checkboxSizes.length - 1 ? -4 : step;
+      showSettings(`${ui.view === "size" ? ".header-size" : ".size-steps"} [data-step="${focusStep}"]`);
+    } else if (widget.type === "booleanButtons") {
+      resetButtonSpacing(nextHeight >= 48 ? 24 : nextHeight >= 32 ? 16 : 12);
+      resetSizeOverrides(nextHeight);
+      showSettings(`${ui.view === "size" ? ".header-size" : ".size-steps"} [data-step="${step}"]`);
+    } else if (sizeOverrides().length) {
       resetSizeOverrides(nextHeight);
       showSettings(`${ui.view === "size" ? ".header-size" : ".size-steps"} [data-step="${step}"]`);
     } else {
