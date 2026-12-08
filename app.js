@@ -81,6 +81,38 @@ function hasSelectionBorder(type) {
   return type === "flag" || isOptionGroup(type);
 }
 
+const booleanButtonPresets = [
+  ["round", "Круглая", 100], ["round-filled", "Круглая залитая", 100],
+  ["rounded", "Со скруглением", 4], ["rounded-filled", "Со скруглением, залитая", 4],
+  ["square", "Прямоугольная", 0], ["square-filled", "Прямоугольная залитая", 0],
+  ["link", "Ссылка", 0], ["link-underlined", "Ссылка с подчёркиванием", 0],
+];
+
+const paleButtonColors = new Set(["#fff8f5", "#f5faff", "#f5fff7", "#fffcf5", "#fff5f5", "#f7f5ff", "#ffffff"]);
+
+function filledButtonTextColor(background) {
+  return paleButtonColors.has(background.toLowerCase()) ? "#000000" : "#ffffff";
+}
+
+function booleanButtonStyle(state, preset, { color, alpha }) {
+  const radius = booleanButtonPresets.find(([id]) => id === preset)[2];
+  const link = preset.startsWith("link");
+  const filled = preset.endsWith("-filled");
+  const accent = state !== "rest" && color.toLowerCase() === "#529edc" ? "#0065b8" : color;
+  return {
+    radius, radiusMode: "unified", cornerRadii: Array(4).fill(radius),
+    borderColor: link || filled ? null : accent, borderAlpha: alpha,
+    borderWidth: 1, borders: [1, 1, 1, 1], borderMode: "unified", borderLine: "solid",
+    background: link ? null : filled ? accent : state === "active" ? "#f5faff" : "#ffffff",
+    backgroundAlpha: filled ? alpha : 100, shadow: null,
+    color: link ? accent : filled ? filledButtonTextColor(accent) : "#000000",
+    colorAlpha: link ? alpha : 100,
+    underline: preset === "link-underlined",
+  };
+}
+
+const defaultBooleanButtonColor = { color: "#529edc", alpha: 100 };
+
 function selectionStyle(type, state) {
   const color = type === "boolean" || type === "list"
     ? (state === "rest" ? "#2562aa" : "#163e6f")
@@ -196,6 +228,7 @@ function createWidget(type) {
     limitPattern: String.raw`/^(a-z0-9_\.-]+)@`,
     preset: "transparent",
     accented: false,
+    ...(type === "booleanButtons" ? { buttonPreset: "round", buttonColor: { ...defaultBooleanButtonColor } } : {}),
     size: {
       width: null, height: null, heightHint: defaultSize.height, horizontal: "default", vertical: "default",
       outlineWidth: defaultSize.width,
@@ -213,6 +246,7 @@ function createWidget(type) {
     styles: Object.fromEntries(states.map(([state]) => [state, {
       ...fieldStyle(state),
       ...(isSelectionType(type) ? selectionStyle(type, state) : {}),
+      ...(type === "booleanButtons" ? booleanButtonStyle(state, "round", defaultBooleanButtonColor) : {}),
       ...(widgetTypes[type].dateFormat && type !== "time" ? { calendar: { color: "#8991a9", colorAlpha: 100, size: 24, gap: 8 } } : {}),
     }])),
   };
@@ -807,17 +841,40 @@ function appearanceCard() {
     ? `<button class="border-reset appearance-part-remove" type="button" data-remove-appearance-part="${part}" aria-label="Убрать настройку «${views[part]}»"><img src="assets/border-reset.svg" width="9" height="9" alt=""></button>`
     : "";
   const checkboxStyle = ["flag", "flagGroup"].includes(widget.type);
-  const fontOnly = isSelectionType(widget.type) && !checkboxStyle;
+  const buttonStyle = widget.type === "booleanButtons";
+  const fontOnly = isSelectionType(widget.type) && !checkboxStyle && !buttonStyle;
   return `<div class="card appearance"${separateAppearance ? ' aria-label="Оформление"' : ' aria-labelledby="appearance-title"'}>
     ${separateAppearance ? "" : `<div class="appearance-heading">
       <h3 id="appearance-title">Оформление</h3>
       <button class="border-reset" type="button" data-remove-appearance aria-label="Убрать оформление"><img src="assets/border-reset.svg" width="9" height="9" alt=""></button>
     </div>`}
-    ${hasAppearancePart("field") ? (fontOnly ? "" : row("Стиль", (checkboxStyle ? checkboxPresetPicker() : fieldPresetPicker()) + remove("field") + arrow("field"))) +
+    ${hasAppearancePart("field") ? (fontOnly ? "" : row("Стиль", (buttonStyle ? booleanButtonPresetPicker() : checkboxStyle ? checkboxPresetPicker() : fieldPresetPicker()) + remove("field") + arrow("field"))) +
+      (buttonStyle ? row("Цвет", `<button class="field-color-trigger" type="button" data-boolean-button-color aria-haspopup="dialog" aria-label="Цвет">${colorSettingSwatch(widget.buttonColor.color, widget.buttonColor.alpha)}</button>`) : "") +
       row("Шрифт", textStylePicker("font", "styles.rest") + textColorButton("styles.rest") + (fontOnly ? remove("field") + arrow("field") : "")) : ""}
     ${hasAppearancePart("size") ? row("Размер", `<div class="size-steps">${sizeStepButtons}${overrideNotice(sizeOverrides(), "size", "size")}</div>` + remove("size") + arrow("size")) : ""}
     ${hasAppearancePart("label") ? row("Метка", textStylePicker("label", "label") + textColorButton("label") + remove("label") + arrow("label")) : ""}
   </div>`;
+}
+
+function booleanButtonPresetPicker() {
+  const options = booleanButtonPresets.map(([id, title]) =>
+    `<button class="text-style-option${id === widget.buttonPreset ? " selected" : ""}" type="button" data-boolean-button-preset="${id}" aria-label="${title}" aria-pressed="${id === widget.buttonPreset}"><span data-button-look="${id}">Кнопка</span></button>`);
+  const rowIndex = Math.floor(booleanButtonPresets.findIndex(([id]) => id === widget.buttonPreset) / 2);
+  const title = ["Круглая", "Скругленная", "Квадратная", "Ссылка"][rowIndex];
+  const { color, alpha } = widget.buttonColor;
+  const accent = colorFill(color, alpha);
+  const hoverAccent = color.toLowerCase() === "#529edc"
+    ? colorFill("#0065b8", alpha) : `color-mix(in srgb, ${accent} 80%, black)`;
+  return `<span class="pattern-picker" style="--button-look-color:${accent};--button-look-hover:${hoverAccent};--button-look-filled-text:${filledButtonTextColor(color)}">
+    <button class="boolean-button-style-trigger" type="button" data-button-look="${widget.buttonPreset}" data-text-styles aria-expanded="false" aria-controls="boolean-button-preset-menu">${title}</button>
+    <span class="text-style-menu boolean-button-preset-menu" id="boolean-button-preset-menu" role="group" aria-label="Стиль кнопок" hidden>
+      <span class="boolean-button-preset-heading">Кнопка</span>
+      <span class="boolean-button-preset-grid">${options.slice(0, 6).join("")}</span>
+      <span class="boolean-button-preset-heading">Ссылка</span>
+      <span class="boolean-button-preset-grid">${options.slice(6).join("")}</span>
+      <button class="text-style-close" type="button" data-close-text-styles aria-label="Закрыть меню">${inlineIcon("close", 12, 12)}</button>
+    </span>
+  </span>`;
 }
 
 function numericLimitRows() {
@@ -1389,8 +1446,16 @@ function fieldView() {
   const path = "styles." + ui.state;
   const style = widget.styles[ui.state];
   const selection = isSelectionType(widget.type);
+  const usesPressedLabel = ["boolean", "list", "booleanButtons"].includes(widget.type);
+  const tabs = states.map(([state, name]) => {
+    const title = usesPressedLabel && state === "active" ? "При нажатии" : name;
+    return `<button type="button" data-state="${state}" aria-pressed="${ui.state === state}">${title}</button>`;
+  }).join("");
   if (widget.type === "booleanButtons") {
-    return `${fontControls("styles.rest")}
+    return `<div class="tabs" role="group" aria-label="Состояние поля">${tabs}</div>
+      <div class="card field-geometry">${radiusEditor(path, style)}${borderEditor(path, style)}</div>
+      <div class="card field-effects">${row("Фон", backgroundEditor(style))}${shadowEditor(style.shadow)}</div>
+      ${fontControls(path)}
       <div class="card size-spacing">
         <strong class="size-card-heading">Отступы</strong>
         ${row("Между", spacingControl("size.buttonGap", "Отступ между кнопками", 40))}
@@ -1405,11 +1470,6 @@ function fieldView() {
     return fontControls("styles.rest") +
       `<div class="card">${row("Маркер", textColorButton("styles.active.marker"))}</div>` + spacingCard;
   }
-  const usesPressedLabel = widget.type === "boolean" || widget.type === "list";
-  const tabs = states.map(([state, name]) => {
-    const title = usesPressedLabel && state === "active" ? "При нажатии" : name;
-    return `<button type="button" data-state="${state}" aria-pressed="${ui.state === state}">${title}</button>`;
-  }).join("");
   if (selection) return `<div class="tabs selection-tabs" role="group" aria-label="Состояние поля">${tabs}</div>
     ${hasSelectionBorder(widget.type) ? `<div class="card">${row("Границы", fieldColorButton("border-color", "Границы", style.borderColor, style.borderAlpha) +
       (style.borderColor ? '<button class="border-reset field-color-reset" type="button" data-border-reset aria-label="Убрать границы"><img src="assets/border-reset.svg" width="9" height="9" alt=""></button>' : ""))}</div>
@@ -1557,9 +1617,9 @@ function setDimensionMode(dimension, mode) {
 }
 
 function labelRowHeight() {
-  const { text, placement } = widget.label;
+  const { text, placement, fontSize } = widget.label;
   if (!text || placement === "left" || placement === "none") return 0;
-  return placement === "above" ? 24 : 16;
+  return placement === "above" ? 24 : Math.max(16, Math.ceil(fontSize * 1.2) + 1);
 }
 
 function dimensionControl(dimension, label, min, max) {
@@ -1742,6 +1802,8 @@ function updatePreview() {
       previewBoolean.style.gap = size.buttonGap + "px";
       for (const pill of previewBoolean.querySelectorAll(".preview-boolean-pill")) {
         pill.style.padding = spacingSides(size.buttonInner).map(value => value + "px").join(" ");
+        if (widget.buttonPreset.startsWith("link")) pill.style.paddingInline = "0";
+        applyPreviewGeometry(pill, style);
       }
     }
   }
@@ -1813,7 +1875,9 @@ function updatePreview() {
   if (isList) updateListPreview(required);
   if (isList || isBoolean || isFlag || isFlagGroup) {
     const selection = isList ? previewList : isBoolean ? previewBoolean : isFlag ? previewFlag : previewFlagGroup;
-    if (!isFlag && !isFlagGroup) applyTypography(selection, isBooleanButtons ? widget.styles.rest : style);
+    if (!isFlag && !isFlagGroup) {
+      applyTypography(selection, isBooleanButtons && widget.defaultValue ? { ...style, color: "#000000", colorAlpha: 100 } : style);
+    }
     if (style.icon) {
       const icon = selection.querySelector(".boolean-yes");
       if (icon) {
@@ -1845,7 +1909,7 @@ function updatePreview() {
     }
   }
   applyTypography(previewLabel, label);
-  if (floatingLabel) previewLabel.style.fontSize = "12px";
+  previewLabel.style.flexBasis = floatingLabel ? labelHeight + "px" : "";
   if (ui.view === "size") {
     for (const [dimension, hint] of Object.entries(dimensionHints())) {
       content.querySelector(`[data-model="size.${dimension}"]`).placeholder = hint;
@@ -2020,7 +2084,11 @@ function resetAppearancePart(part, defaults) {
     widget.preset = defaults.preset;
     widget.accented = defaults.accented;
     widget.styles = defaults.styles;
-    if (widget.type === "booleanButtons") resetButtonSpacing();
+    if (widget.type === "booleanButtons") {
+      widget.buttonPreset = defaults.buttonPreset;
+      widget.buttonColor = defaults.buttonColor;
+      resetButtonSpacing();
+    }
     if (!isSelectionType(widget.type) || widget.type === "flagGroup") widget.size.inset = defaults.size.inset;
   } else if (part === "size") {
     const { inset } = widget.size;
@@ -2032,6 +2100,7 @@ function resetAppearancePart(part, defaults) {
   } else {
     const { text, placement } = widget.label;
     widget.label = { ...defaults.label, text, placement };
+    if (placement === "small-above") applyTextPreset(widget.label, "secondary");
   }
 }
 
@@ -2220,6 +2289,9 @@ stage.addEventListener("click", event => {
     if (id === "flagText") widget.flagTextSide = "right";
     showSettings(`.commands [data-add="${id}"]`);
   } else if (button.dataset.labelPlacement) {
+    if (button.dataset.labelPlacement === "small-above" && widget.label.placement !== "small-above") {
+      applyTextPreset(widget.label, "secondary");
+    }
     widget.label.placement = button.dataset.labelPlacement;
     showSettings(".metadata-text-icon");
   } else if (button.dataset.phoneSetting) {
@@ -2307,6 +2379,25 @@ stage.addEventListener("click", event => {
     const trigger = content.querySelector(`[aria-controls="${button.closest("[id]").id}"]`);
     setTextStyleMenu(trigger, false);
     trigger.focus();
+  } else if (button.dataset.booleanButtonPreset) {
+    widget.buttonPreset = button.dataset.booleanButtonPreset;
+    for (const [state, style] of Object.entries(widget.styles)) {
+      Object.assign(style, booleanButtonStyle(state, widget.buttonPreset, widget.buttonColor));
+    }
+    showSettings(".boolean-button-style-trigger");
+  } else if ("booleanButtonColor" in button.dataset) {
+    colorDialog.open(button, { title: "Цвет", value: widget.buttonColor, onConfirm: value => {
+      for (const [state, style] of Object.entries(widget.styles)) {
+        const previous = booleanButtonStyle(state, widget.buttonPreset, widget.buttonColor);
+        const next = booleanButtonStyle(state, widget.buttonPreset, value);
+        for (const key of ["borderColor", "borderAlpha", "background", "backgroundAlpha", "color", "colorAlpha"]) {
+          if ((style[key] ?? 100) === (previous[key] ?? 100)) style[key] = next[key];
+        }
+      }
+      widget.buttonColor = value;
+      showSettings("[data-boolean-button-color]");
+      updatePreview();
+    } });
   } else if (button.dataset.textColor) {
     const path = button.dataset.textColor;
     const style = modelAt(path);
