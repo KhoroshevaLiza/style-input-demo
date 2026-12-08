@@ -643,8 +643,7 @@ function applyTextPreset(style, key) {
   if ("align" in style) style.align = "left";
 }
 
-function fontOverrides(style, key) {
-  const base = presetTypography(key);
+function fontOverrides(style, key, base = presetTypography(key)) {
   const changes = [];
   if (style.fontSize !== base.fontSize) changes.push(`Размер текста - ${style.fontSize}px`);
   if (style.bold !== base.bold) changes.push(`Жирность - ${style.bold ? "жирный" : "нормальная"}`);
@@ -711,7 +710,16 @@ function refreshFontWarning(path) {
 
 const fieldPresets = { transparent: "Прозрачное", filled: "Залитое" };
 
-function fieldOverrides() {
+function fieldStateTitle(state, title) {
+  return state === "active" && ["boolean", "list", "booleanButtons"].includes(widget.type)
+    ? "При нажатии" : title;
+}
+
+function describeStateOverride(text, state, title) {
+  return state === "rest" ? text : text.replace(" - ", ` (${fieldStateTitle(state, title)}) - `);
+}
+
+function fieldOverrides(buttonStyle = false) {
   const changes = [];
   const lineNames = { solid: "сплошная", dashed: "пунктирная" };
   const colorText = (color, alpha) => color
@@ -720,14 +728,14 @@ function fieldOverrides() {
     ? `${values[0]}px` : values.map(value => `${value}px`).join(" / ");
   for (const [state, title] of states) {
     const style = widget.styles[state];
-    const base = fieldGeometry(state, widget.preset);
-    const add = text => changes.push(state === "rest" ? text : `${title}: ${text}`);
+    const base = buttonStyle ? booleanButtonStyle(state, widget.buttonPreset, widget.buttonColor) : fieldGeometry(state, widget.preset);
+    const add = text => changes.push(describeStateOverride(text, state, title));
     const radii = style.radiusMode === "corners" ? style.cornerRadii : [style.radius];
     if (radii.some(radius => radius !== base.radius)) add(`Радиус скругления - ${pixels(radii)}`);
-    if (style.borderColor !== base.borderColor || (style.borderColor && style.borderAlpha !== base.borderAlpha)) {
+    if (!buttonStyle && (style.borderColor !== base.borderColor || (style.borderColor && style.borderAlpha !== base.borderAlpha))) {
       add(`Границы - ${colorText(style.borderColor, style.borderAlpha)}`);
     }
-    if (style.background !== base.background || (style.background && style.backgroundAlpha !== base.backgroundAlpha)) {
+    if (!buttonStyle && (style.background !== base.background || (style.background && style.backgroundAlpha !== base.backgroundAlpha))) {
       add(`Фон - ${colorText(style.background, style.backgroundAlpha)}`);
     }
     if (style.shadow) {
@@ -735,12 +743,61 @@ function fieldOverrides() {
       const hexAlpha = Math.round(alpha * 255 / 100).toString(16).padStart(2, "0").toUpperCase();
       add(`Тень - ${color.toUpperCase()}${hexAlpha}, X:${x}, Y:${y}, Блюр:${blur}, Размах:${spread}`);
     }
-    const borders = style.borderColor
+    const borders = style.borderColor || buttonStyle
       ? style.borderMode === "sides" ? style.borders : Array(4).fill(style.borderWidth) : [0, 0, 0, 0];
     if (borders.some((width, index) => width !== base.borders[index])) add(`Размер границы - ${pixels(borders)}`);
-    if ((style.borderColor && style.borderLine) !== (base.borderColor && base.borderLine)) {
-      add(`Стиль границы - ${style.borderColor ? lineNames[style.borderLine] : "пусто"}`);
+    if (buttonStyle ? style.borderLine !== base.borderLine : (style.borderColor && style.borderLine) !== (base.borderColor && base.borderLine)) {
+      add(`Стиль границы - ${style.borderColor || buttonStyle ? lineNames[style.borderLine] : "пусто"}`);
     }
+    if (buttonStyle) {
+      const fontBase = { ...presetTypography("main"), underline: base.underline };
+      for (const change of fontOverrides(style, "main", fontBase)) add(change);
+      if ((style.fontWeight ?? 400) !== fontBase.fontWeight && !style.bold) add(`Насыщенность шрифта - ${style.fontWeight}`);
+    }
+  }
+  return changes;
+}
+
+const buttonColorProperties = [
+  ["Границы", "borderColor", "borderAlpha"],
+  ["Фон", "background", "backgroundAlpha"],
+  ["Текст", "color", "colorAlpha"],
+];
+
+function resetButtonColorOverrides() {
+  for (const [state, style] of Object.entries(widget.styles)) {
+    const base = booleanButtonStyle(state, widget.buttonPreset, widget.buttonColor);
+    for (const [, key, alphaKey] of buttonColorProperties) {
+      style[key] = base[key];
+      style[alphaKey] = base[alphaKey];
+    }
+  }
+}
+
+function booleanButtonColorOverrides() {
+  const changes = [];
+  for (const [label, key, alphaKey] of buttonColorProperties) {
+    for (const [state, title] of states) {
+      const style = widget.styles[state];
+      const base = booleanButtonStyle(state, widget.buttonPreset, widget.buttonColor);
+      const color = style[key]?.toUpperCase();
+      const alpha = style[alphaKey] ?? 100;
+      if (color === base[key]?.toUpperCase() && (!color || alpha === base[alphaKey])) continue;
+      const hexAlpha = Math.round(alpha * 255 / 100).toString(16).padStart(2, "0").toUpperCase();
+      const value = color ? color + (alpha < 100 || key === "borderColor" ? hexAlpha : "") : "пусто";
+      changes.push(describeStateOverride(`${label} - ${value}`, state, title));
+    }
+  }
+  return changes;
+}
+
+function booleanButtonFieldOverrides() {
+  const changes = fieldOverrides(true);
+  const { buttonInner, buttonInset } = widget.size;
+  const [top, right, bottom, left] = spacingSides(buttonInner);
+  if (top || bottom || left !== buttonInset || right !== buttonInset) {
+    const values = top || bottom ? [top, right, bottom, left] : [left, right];
+    changes.push(`Внутренние отступы - ${values.map(value => value + "px").join(" ")}`);
   }
   return changes;
 }
@@ -791,7 +848,8 @@ function checkboxOverrides() {
     ]) {
       if (color?.toUpperCase() === defaultColor?.toUpperCase() && (!color || (alpha ?? 100) === 100)) continue;
       const value = color ? color.toUpperCase() + ((alpha ?? 100) === 100 ? "" : `, ${alpha / 100}`) : "пусто";
-      changes.push(`${state === "rest" || label === "Маркер" ? "" : title + ": "}${label} - ${value}`);
+      const text = `${label} - ${value}`;
+      changes.push(label === "Маркер" ? text : describeStateOverride(text, state, title));
     }
   }
   return changes;
@@ -799,11 +857,6 @@ function checkboxOverrides() {
 
 function checkboxPresetPicker() {
   const changes = checkboxOverrides();
-  if (widget.type === "flagGroup") {
-    const axis = ui.added.has("flagHorizontal") ? "x" : "y";
-    const gap = widget.size.inset[axis];
-    if (gap !== defaultSizeInset()[axis]) changes.push(`Отступ - ${gap}px`);
-  }
   const option = accented => `<span class="checkbox-preset-icon${accented ? " accented" : ""}" aria-hidden="true"></span>${accented ? "Акцентный" : "Неакцентный"}`;
   return `<span class="field-style-with-overrides checkbox-style-with-overrides"><span class="pattern-picker checkbox-preset-picker">
     <button class="checkbox-preset-trigger" type="button" data-text-styles aria-expanded="false" aria-controls="checkbox-preset-menu">${option(widget.accented)}</button>
@@ -849,7 +902,7 @@ function appearanceCard() {
       <button class="border-reset" type="button" data-remove-appearance aria-label="Убрать оформление"><img src="assets/border-reset.svg" width="9" height="9" alt=""></button>
     </div>`}
     ${hasAppearancePart("field") ? (fontOnly ? "" : row("Стиль", (buttonStyle ? booleanButtonPresetPicker() : checkboxStyle ? checkboxPresetPicker() : fieldPresetPicker()) + remove("field") + arrow("field"))) +
-      (buttonStyle ? row("Цвет", `<button class="field-color-trigger" type="button" data-boolean-button-color aria-haspopup="dialog" aria-label="Цвет">${colorSettingSwatch(widget.buttonColor.color, widget.buttonColor.alpha)}</button>`) : "") +
+      (buttonStyle ? row("Цвет", `<span class="boolean-button-color-with-overrides"><button class="field-color-trigger" type="button" data-boolean-button-color aria-haspopup="dialog" aria-label="Цвет">${colorSettingSwatch(widget.buttonColor.color, widget.buttonColor.alpha)}</button>${overrideNotice(booleanButtonColorOverrides(), "button-colors", "button-color")}</span>`) : "") +
       row("Шрифт", textStylePicker("font", "styles.rest") + (buttonStyle ? "" : textColorButton("styles.rest")) + (fontOnly ? remove("field") + arrow("field") : "")) : ""}
     ${hasAppearancePart("size") ? row("Размер", `<div class="size-steps">${sizeStepButtons}${overrideNotice(sizeOverrides(), "size", "size")}</div>` + remove("size") + arrow("size")) : ""}
     ${hasAppearancePart("label") ? row("Метка", textStylePicker("label", "label") + textColorButton("label") + remove("label") + arrow("label")) : ""}
@@ -865,7 +918,7 @@ function booleanButtonPresetPicker() {
   const accent = colorFill(color, alpha);
   const hoverAccent = color.toLowerCase() === "#529edc"
     ? colorFill("#0065b8", alpha) : `color-mix(in srgb, ${accent} 80%, black)`;
-  return `<span class="pattern-picker" style="--button-look-color:${accent};--button-look-hover:${hoverAccent};--button-look-filled-text:${filledButtonTextColor(color)}">
+  return `<span class="field-style-with-overrides boolean-button-style-with-overrides"><span class="pattern-picker" style="--button-look-color:${accent};--button-look-hover:${hoverAccent};--button-look-filled-text:${filledButtonTextColor(color)}">
     <button class="boolean-button-style-trigger" type="button" data-button-look="${widget.buttonPreset}" data-text-styles aria-expanded="false" aria-controls="boolean-button-preset-menu">${title}</button>
     <span class="text-style-menu boolean-button-preset-menu" id="boolean-button-preset-menu" role="group" aria-label="Стиль кнопок" hidden>
       <span class="boolean-button-preset-heading">Кнопка</span>
@@ -874,7 +927,7 @@ function booleanButtonPresetPicker() {
       <span class="boolean-button-preset-grid">${options.slice(6).join("")}</span>
       <button class="text-style-close" type="button" data-close-text-styles aria-label="Закрыть меню">${inlineIcon("close", 12, 12)}</button>
     </span>
-  </span>`;
+  </span>${overrideNotice(booleanButtonFieldOverrides(), "button-style", "field")}</span>`;
 }
 
 function numericLimitRows() {
@@ -1446,9 +1499,8 @@ function fieldView() {
   const path = "styles." + ui.state;
   const style = widget.styles[ui.state];
   const selection = isSelectionType(widget.type);
-  const usesPressedLabel = ["boolean", "list", "booleanButtons"].includes(widget.type);
   const tabs = states.map(([state, name]) => {
-    const title = usesPressedLabel && state === "active" ? "При нажатии" : name;
+    const title = fieldStateTitle(state, name);
     return `<button type="button" data-state="${state}" aria-pressed="${ui.state === state}">${title}</button>`;
   }).join("");
   if (widget.type === "booleanButtons") {
@@ -1809,7 +1861,11 @@ function updatePreview() {
   }
   previewFullName.classList.toggle("full-name-two-rows", ui.added.has("fullNameTwoRows"));
   const wraps = widget.nameParts ? [previewFullName] : isPeriod ? [previewInputWrap, previewPeriodEndWrap] : [previewInputWrap];
-  for (const wrap of wraps) applyPreviewGeometry(wrap, style);
+  for (const wrap of wraps) {
+    applyPreviewGeometry(wrap, style);
+    // Keep the text aligned with the preset that has a 1px bottom border.
+    wrap.style.paddingBottom = widget.preset === "filled" && wrap.style.borderBottomWidth === "0px" ? "1px" : "";
+  }
   preview.dataset.state = state;
   const type = widgetTypes[widget.type];
   preview.setAttribute("aria-label", widget.name || type.previewLabel);
@@ -2199,13 +2255,28 @@ stage.addEventListener("click", event => {
   } else if ("closeFontOverrides" in button.dataset) {
     const notice = button.closest(".font-overrides");
     notice.dataset.dismissed = "true";
-    const trigger = notice.parentElement.querySelector(".text-style-link, .style-picker, .checkbox-preset-trigger, [data-step='4']");
+    const trigger = notice.parentElement.querySelector(".text-style-link, .style-picker, .checkbox-preset-trigger, .boolean-button-style-trigger, [data-boolean-button-color], [data-step='4']");
     trigger?.focus();
   } else if ("resetSizeOverrides" in button.dataset) {
     resetSizeOverrides();
     showSettings(".size-steps [data-step='4']");
+  } else if ("resetButtonColorOverrides" in button.dataset) {
+    resetButtonColorOverrides();
+    showSettings("[data-boolean-button-color]");
   } else if ("resetFieldOverrides" in button.dataset) {
-    if (button.closest(".checkbox-style-with-overrides")) {
+    if (widget.type === "booleanButtons") {
+      for (const [state, style] of Object.entries(widget.styles)) {
+        const base = booleanButtonStyle(state, widget.buttonPreset, widget.buttonColor);
+        for (const [, key, alphaKey] of buttonColorProperties) {
+          delete base[key];
+          delete base[alphaKey];
+        }
+        applyTextPreset(style, "main");
+        Object.assign(style, base);
+      }
+      resetButtonSpacing();
+      showSettings(".boolean-button-style-trigger");
+    } else if (button.closest(".checkbox-style-with-overrides")) {
       resetCheckboxPresetOverrides();
       showSettings(".checkbox-preset-trigger");
     } else {
@@ -2380,21 +2451,27 @@ stage.addEventListener("click", event => {
     setTextStyleMenu(trigger, false);
     trigger.focus();
   } else if (button.dataset.booleanButtonPreset) {
+    const previousPreset = widget.buttonPreset;
     widget.buttonPreset = button.dataset.booleanButtonPreset;
     for (const [state, style] of Object.entries(widget.styles)) {
-      Object.assign(style, booleanButtonStyle(state, widget.buttonPreset, widget.buttonColor));
+      const previous = booleanButtonStyle(state, previousPreset, widget.buttonColor);
+      const next = booleanButtonStyle(state, widget.buttonPreset, widget.buttonColor);
+      for (const [, key, alphaKey] of buttonColorProperties) {
+        if (style[key]?.toUpperCase() !== previous[key]?.toUpperCase() ||
+            (style[key] && (style[alphaKey] ?? 100) !== previous[alphaKey])) {
+          next[key] = style[key];
+          next[alphaKey] = style[alphaKey];
+        }
+      }
+      Object.assign(style, next);
     }
     showSettings(".boolean-button-style-trigger");
   } else if ("booleanButtonColor" in button.dataset) {
     colorDialog.open(button, { title: "Цвет", value: widget.buttonColor, onConfirm: value => {
-      for (const [state, style] of Object.entries(widget.styles)) {
-        const previous = booleanButtonStyle(state, widget.buttonPreset, widget.buttonColor);
-        const next = booleanButtonStyle(state, widget.buttonPreset, value);
-        for (const key of ["borderColor", "borderAlpha", "background", "backgroundAlpha", "color", "colorAlpha"]) {
-          if ((style[key] ?? 100) === (previous[key] ?? 100)) style[key] = next[key];
-        }
+      if (value.color.toLowerCase() !== widget.buttonColor.color.toLowerCase() || value.alpha !== widget.buttonColor.alpha) {
+        widget.buttonColor = value;
+        resetButtonColorOverrides();
       }
-      widget.buttonColor = value;
       showSettings("[data-boolean-button-color]");
       updatePreview();
     } });
