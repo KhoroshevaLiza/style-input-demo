@@ -850,7 +850,7 @@ function appearanceCard() {
     </div>`}
     ${hasAppearancePart("field") ? (fontOnly ? "" : row("Стиль", (buttonStyle ? booleanButtonPresetPicker() : checkboxStyle ? checkboxPresetPicker() : fieldPresetPicker()) + remove("field") + arrow("field"))) +
       (buttonStyle ? row("Цвет", `<button class="field-color-trigger" type="button" data-boolean-button-color aria-haspopup="dialog" aria-label="Цвет">${colorSettingSwatch(widget.buttonColor.color, widget.buttonColor.alpha)}</button>`) : "") +
-      row("Шрифт", textStylePicker("font", "styles.rest") + textColorButton("styles.rest") + (fontOnly ? remove("field") + arrow("field") : "")) : ""}
+      row("Шрифт", textStylePicker("font", "styles.rest") + (buttonStyle ? "" : textColorButton("styles.rest")) + (fontOnly ? remove("field") + arrow("field") : "")) : ""}
     ${hasAppearancePart("size") ? row("Размер", `<div class="size-steps">${sizeStepButtons}${overrideNotice(sizeOverrides(), "size", "size")}</div>` + remove("size") + arrow("size")) : ""}
     ${hasAppearancePart("label") ? row("Метка", textStylePicker("label", "label") + textColorButton("label") + remove("label") + arrow("label")) : ""}
   </div>`;
